@@ -1,0 +1,184 @@
+// End-to-end: 1 host + 2 guests in separate browser profiles, over the real PeerJS cloud.
+// usage: node e2e.mjs [baseUrl]
+import puppeteer from 'puppeteer-core';
+import { spawn } from 'node:child_process';
+import * as G from '../docs/core.js';
+
+const BASE = process.argv[2] || 'http://127.0.0.1:8765/';
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+let server = null;
+if (!process.argv[2]) {
+  server = spawn(process.execPath, ['node_modules/http-server/bin/http-server', '../docs', '-p', '8765', '-c-1', '-s'], { stdio: 'ignore' });
+  await sleep(1200);
+}
+const browser = await puppeteer.launch({ executablePath: 'C:/Program Files/Google/Chrome/Application/chrome.exe', headless: true, args: ['--no-sandbox'] });
+const errors = [];
+async function newPage(label, mobile) {
+  const ctx = await browser.createBrowserContext();
+  const page = await ctx.newPage();
+  if (mobile) await page.setViewport({ width: 390, height: 844, isMobile: true, hasTouch: true });
+  else await page.setViewport({ width: 1280, height: 860 });
+  page.on('pageerror', e => errors.push(`${label}: ${e.message}`));
+  page.on('console', m => { if (m.type() === 'error') errors.push(`${label} console: ${m.text()}`); });
+  page.label = label;
+  return page;
+}
+const step = m => console.log('•', m);
+const waitText = (page, sel, fn, timeout = 30000) => page.waitForFunction((s, f) => { const el = document.querySelector(s); return el && new Function('t', 'return ' + f)(el.textContent); }, { timeout }, sel, fn);
+
+try {
+  const host = await newPage('host');
+  const a = await newPage('anna', true);
+  const b = await newPage('ben');
+
+  step('host creates room');
+  await host.goto(BASE, { waitUntil: 'networkidle0' });
+  await host.type('#createName', 'Hosty');
+  await host.click('#createForm button[type=submit]');
+  await waitText(host, '#lobbyCode', "t.length===5 && t!=='-----'");
+  const code = await host.$eval('#lobbyCode', e => e.textContent);
+  const link = await host.$eval('#inviteLink', e => e.value);
+  step(`room ${code}, link ${link}`);
+  await host.waitForFunction(() => document.querySelector('#conn').hidden, { timeout: 30000 });
+
+  for (const [p, n] of [[a, 'Anna'], [b, 'Ben']]) {
+    step(`${n} opens the invite link and joins`);
+    await p.goto(link.replace(/^https?:\/\/[^/]+\//, BASE), { waitUntil: 'networkidle0' });
+    await p.type('#joinName', n);
+    await p.click('#joinForm button[type=submit]');
+    await waitText(p, '#lobbyCode', `t==='${code}'`, 40000);
+  }
+  await waitText(host, '#lobbyCount', "t.includes('3/8')");
+  step('3 players in lobby');
+
+  await a.click('#readyBtn'); await b.click('#readyBtn');
+  await host.waitForFunction(() => !document.querySelector('#startBtn').disabled, { timeout: 15000 });
+  await host.click('[data-secs="90"]');
+  await host.click('#startBtn');
+  for (const p of [host, a, b]) await p.waitForSelector('#game:not([hidden])', { timeout: 15000 });
+  step('game started on all 3 screens');
+
+  const hostState = async () => (await host.evaluate(c => JSON.parse(localStorage.getItem('fk_host_' + c)), code)).st;
+  const pages = { Hosty: host, Anna: a, Ben: b };
+  // all three see the same table
+  const tables = await Promise.all([host, a, b].map(p => p.$eval('#slots', e => e.textContent.replace(/\s+/g, ' ').trim())));
+  if (new Set(tables).size !== 1) throw new Error('tables differ: ' + tables.join(' | '));
+  step('same table everywhere: ' + tables[0]);
+  // hands private: guest storage holds only a token
+  const guestStore = await a.evaluate(() => JSON.stringify(localStorage));
+  if (guestStore.includes('"hand"')) throw new Error('guest has hands in storage');
+  const handA = await a.$$eval('#hand [data-card]', els => els.map(e => e.dataset.card));
+  let st = await hostState();
+  const annaSt = st.players.find(p => p.name === 'Anna');
+  if (JSON.stringify([...handA].sort()) !== JSON.stringify([...annaSt.hand].sort())) throw new Error('Anna hand mismatch');
+  if (handA.length !== 7) throw new Error('hand size ' + handA.length);
+  step('Anna sees exactly her own 7 cards');
+
+  async function answer(page, name) {
+    await page.waitForFunction(() => !document.querySelector('#answerInput').disabled, { timeout: 15000 });
+    await page.type('#answerInput', name);
+    await page.click('#answerBtn');
+    await page.waitForFunction(() => document.querySelector('#feedback').textContent.length > 0, { timeout: 15000 });
+    return page.$eval('#feedback', e => e.textContent);
+  }
+
+  // opening: Ben tries an unknown name, then Anna answers correctly
+  console.log('  Ben (unknown name):', await answer(b, 'Zzyzx Notaplayer'));
+  const sol = G.solutions(st.table).find(f => !st.used.includes(f.id));
+  console.log('  Anna (opening):', await answer(a, sol.name));
+  await waitText(b, '#banner', "t.includes('Anna')");
+  step('Anna won kick-off; Ben sees it is Anna’s turn');
+
+  // not-your-turn protection
+  const benDisabled = await b.$eval('#answerInput', e => e.disabled);
+  if (!benDisabled) throw new Error('Ben can answer out of turn');
+
+  let turns = 0, didWrong = false, didRefresh = false, didHostReload = false;
+  while (turns < 60) {
+    st = await hostState();
+    if (st.phase === 'over') break;
+    if (st.phase !== 'play') { await sleep(300); continue; }
+    const cur = st.players[st.cur];
+    const page = pages[cur.name];
+    // choose a card that keeps the table solvable
+    let pick = null, f = null;
+    for (const c of cur.hand) {
+      const t = { ...st.table, [G.cardCat(c)]: c };
+      const s = G.solutions(t).filter(x => !st.used.includes(x.id));
+      if (s.length) { pick = c; f = s[0]; break; }
+    }
+    pick = pick || cur.hand[0];
+    await page.waitForSelector('#hand.can', { timeout: 15000 });
+    await page.waitForSelector(`#hand [data-card="${pick}"]`, { timeout: 15000 });
+    await page.$eval(`#hand [data-card="${pick}"]`, el => el.scrollIntoView({ block: 'center', inline: 'center' }));
+    await sleep(150);
+    await page.click(`#hand [data-card="${pick}"]`);
+    await page.waitForSelector(`.slot.target[data-slot="${G.cardCat(pick)}"]`, { timeout: 5000 });
+    await page.click(`.slot.target[data-slot="${G.cardCat(pick)}"]`);
+    await page.waitForFunction(() => !document.querySelector('#answerInput').disabled, { timeout: 15000 });
+    const before = cur.hand.length - 1;
+    if (!didWrong && cur.name === 'Ben') {
+      const t = (await hostState()).table;
+      const wrong = G.PLAYERS.find(x => !G.solutions(t).includes(x));
+      const fb = await answer(page, wrong.name);
+      console.log(`  Ben (wrong on purpose): ${fb}`);
+      await sleep(500);
+      const after = (await hostState()).players.find(p => p.name === 'Ben').hand.length;
+      if (after !== before + 2) throw new Error(`penalty not applied: ${before} -> ${after}`);
+      step('wrong answer → Ben drew 2');
+      didWrong = true;
+    } else if (f) {
+      const fb = await answer(page, f.name);
+      console.log(`  ${cur.name} played ${G.cardName(pick)} → ${f.name}: ${fb}`);
+    } else {
+      await page.click('#giveUp');
+      console.log(`  ${cur.name} passed`);
+    }
+    turns++;
+    if (turns === 4 && !didRefresh) {
+      step('Ben refreshes his page mid-game');
+      const n0 = (await hostState()).players.find(p => p.name === 'Ben').hand.length;
+      await b.reload({ waitUntil: 'networkidle0' });
+      await b.waitForSelector('#game:not([hidden])', { timeout: 40000 });
+      await b.waitForFunction(n => document.querySelectorAll('#hand [data-card]').length === n, { timeout: 20000 }, n0);
+      step('Ben is back with the same ' + n0 + ' cards');
+      didRefresh = true;
+    }
+    if (turns === 7 && !didHostReload) {
+      step('host refreshes their page mid-game (guests should reconnect)');
+      await host.reload({ waitUntil: 'networkidle0' });
+      await host.waitForSelector('#game:not([hidden])', { timeout: 30000 });
+      await a.waitForFunction(() => document.querySelector('#conn').hidden, { timeout: 60000 });
+      await b.waitForFunction(() => document.querySelector('#conn').hidden, { timeout: 60000 });
+      await host.waitForFunction(() => document.querySelectorAll('.seat.offline').length === 0, { timeout: 60000 });
+      step('host back, both guests reconnected');
+      didHostReload = true;
+    }
+    await sleep(250);
+  }
+  st = await hostState();
+  if (st.phase !== 'over') throw new Error('game did not finish in time, phase ' + st.phase);
+  const winner = st.players.find(p => p.id === st.winnerId).name;
+  for (const p of [host, a, b]) await p.waitForSelector('#overlay:not([hidden])', { timeout: 15000 });
+  step(`${winner} won after ${turns} turns; game-over screen on all 3 pages`);
+  await host.screenshot({ path: 'shot-host-over.png' });
+  await host.click('#rematchBtn');
+  for (const p of [host, a, b]) await p.waitForSelector('#lobby:not([hidden])', { timeout: 15000 });
+  step('rematch → everyone back in lobby');
+  await a.screenshot({ path: 'shot-mobile-lobby.png' });
+  if (errors.length) { console.log('PAGE ERRORS:\n' + errors.join('\n')); process.exitCode = 1; }
+  else console.log('ALL GOOD');
+} catch (e) {
+  console.error('FAILED:', e.message);
+  for (const p of (await browser.pages())) {
+    try {
+      await p.screenshot({ path: `fail-${p.label || 'x'}-${Date.now() % 1000}.png` });
+      console.log(p.label, await p.evaluate(() => ({ banner: document.querySelector('#banner')?.textContent, handHint: document.querySelector('#handHint')?.textContent, can: document.querySelector('#hand')?.className, sel: document.querySelectorAll('.card.sel').length, conn: document.querySelector('#conn').textContent })));
+    } catch {}
+  }
+  if (errors.length) console.log('PAGE ERRORS:\n' + errors.join('\n'));
+  process.exitCode = 1;
+} finally {
+  await browser.close();
+  if (server) server.kill();
+}

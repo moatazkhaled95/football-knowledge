@@ -1,0 +1,82 @@
+import * as G from '../docs/core.js';
+
+const total = G.DECK.reduce((s, [, , n]) => s + n, 0);
+const check = (st, label) => {
+  const n = st.players.reduce((s, p) => s + p.hand.length, 0) + st.deck.length + st.discard.length + (st.table ? 3 : 0);
+  const left = st.leftCards || 0;
+  if (n + left !== total) throw new Error(`${label}: card count ${n}+${left} != ${total}`);
+};
+const bestCard = (st, p) => {
+  // pick a card that leaves a solvable table, if any
+  for (const c of p.hand) {
+    const t = { ...st.table, [G.cardCat(c)]: c };
+    const s = G.solutions(t).filter(f => !st.used.includes(f.id));
+    if (s.length) return { c, f: s[0] };
+  }
+  return { c: p.hand[0], f: null };
+};
+
+let games = 0, turnsTotal = 0, stats = { correct: 0, wrong: 0, timeout: 0, pass: 0 };
+for (let g = 0; g < 300; g++) {
+  const nPlayers = 2 + (g % 7);
+  const { st, player: host } = G.newGame(G.roomCode(), 'Host');
+  for (let i = 1; i < nPlayers; i++) { const p = G.join(st, 'P' + i); G.setReady(st, p, true); }
+  G.start(st, host, 0);
+  check(st, 'start');
+  if (st.players.some(p => p.hand.length !== 7)) throw new Error('bad deal');
+  let now = 0;
+  // opening: someone answers
+  const sol = G.solutions(st.table)[0];
+  if (!sol) throw new Error('opening table unsolvable');
+  let r = G.answer(st, st.players[1], 'definitely not a player', now); if (r.changed) throw new Error('unknown changed state');
+  r = G.answer(st, st.players[1], sol.name, now); if (!r.changed || st.phase !== 'play') throw new Error('opening failed');
+  let turns = 0;
+  while (st.phase !== 'over' && turns < 3000) {
+    turns++; now += 1000;
+    const p = st.players.find(x => x.id === st.players[st.cur].id);
+    const roll = Math.random();
+    if (roll < 0.05) { now = st.deadline + 1; G.tick(st, now); stats.timeout++; }
+    else if (roll < 0.08) { G.giveUp(st, p, now); stats.pass++; }
+    else {
+      const { c, f } = bestCard(st, p);
+      G.play(st, p, c, now);
+      // wrong-play attempts must be rejected
+      try { G.play(st, p, p.hand[0] || c, now); throw new Error('double play allowed'); } catch (e) { if (!(e instanceof G.GameError)) throw e; }
+      const other = st.players.find(x => x.id !== p.id);
+      try { G.answer(st, other, 'Messi', now); throw new Error('out-of-turn answer allowed'); } catch (e) { if (!(e instanceof G.GameError)) throw e; }
+      if (f && Math.random() < 0.8) { G.answer(st, p, f.name, now); stats.correct++; }
+      else {
+        const wrong = G.PLAYERS.find(x => !G.solutions(st.table).includes(x));
+        G.answer(st, p, wrong.name, now); stats.wrong++;
+      }
+    }
+    if (g % 10 === 0 && turns === 15 && st.players.length > 2) {
+      const lp = st.players[st.players.length - 1];
+      st.leftCards = (st.leftCards || 0); G.leave(st, lp, now); // hand goes to discard
+    }
+    check(st, 'turn ' + turns);
+    const v = G.viewFor(st, st.players[0].id, now);
+    if (JSON.stringify(v).includes(st.players[1].token)) throw new Error('token leaked in view');
+  }
+  if (st.phase !== 'over') throw new Error('game did not finish');
+  const w = st.players.find(p => p.id === st.winnerId);
+  if (!w || (w.hand.length !== 0 && st.players.length > 1)) throw new Error('bad winner');
+  G.rematch(st, st.players.find(p => p.id === st.hostId));
+  if (st.phase !== 'lobby') throw new Error('rematch failed');
+  games++; turnsTotal += turns;
+}
+console.log(`OK: ${games} games, avg ${Math.round(turnsTotal / games)} turns`, stats);
+console.log('players', G.PLAYERS.length, 'deck', total);
+
+// solvability of every pair of cards (how many card pairs have at least 1 footballer)
+for (const nat of ['BRA','ARG','FRA','ENG','ESP','GER','POR','NED','ITA','BEL','URU','CRO','EGY','MAR']) {
+  const n = G.PLAYERS.filter(p => p.nat === nat).length; process.stdout.write(`${nat}:${n} `);
+}
+console.log();
+for (const t of ['A Martinez','lisandro martinez','heinze','Ronaldo','ronaldinho','Kvara','vandijk','Ödegaard','gundogan','eto o']) {
+  const r = G.lookup(t); console.log(t, '->', r.kind, r.p ? r.p.name : '');
+}
+// example from the spec
+const ex = { in: 'in.EN.1', pos: 'pos.CB.1', nat: 'nat.ARG.1' };
+console.log('England/CB/ARG:', G.solutions(ex).map(p => p.name).join(', '));
+console.log('Spain/CB/ARG:', G.solutions({ ...ex, in: 'in.ES.1' }).map(p => p.name).join(', '));

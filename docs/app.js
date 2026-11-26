@@ -1,0 +1,477 @@
+// Football Knowledge — UI + peer-to-peer networking.
+// The room creator's browser is the "host": it holds the full game state and runs the rules (core.js).
+// Everyone else connects to it over WebRTC (PeerJS) and only ever receives their own view.
+import * as G from './core.js';
+
+const PREFIX = 'fk-knowledge-v1-';
+const $ = s => document.querySelector(s);
+const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const store = {
+  get(k) { try { return JSON.parse(localStorage.getItem(k)); } catch { return null; } },
+  set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} },
+  del(k) { try { localStorage.removeItem(k); } catch {} },
+};
+const CAT_ORDER = ['in', 'pos', 'nat'];
+
+/* ---------------- state ---------------- */
+let role = null;          // 'host' | 'guest'
+let code = null;
+let peer = null;
+let st = null;            // host only: full game state
+const conns = new Map();  // host only: connectionId -> {conn, pid}
+let hostConn = null;      // guest only
+let myPid = null, myToken = null, pendingName = null;
+let view = null, viewAt = 0, lastSeq = 0, lastPhase = null;
+let selected = null;
+let ridN = 0; const pending = new Map();
+let redialTimer = null, closedForGood = false;
+
+/* ---------------- card rendering ---------------- */
+const FLAGS = {
+  // country / nationality → [direction, colours]
+  EN: ['h', ['#fff', '#cf142b', '#fff']], ENG: ['h', ['#fff', '#cf142b', '#fff']],
+  ES: ['h', ['#aa151b', '#f1bf00', '#f1bf00', '#aa151b']], ESP: ['h', ['#aa151b', '#f1bf00', '#f1bf00', '#aa151b']],
+  IT: ['v', ['#009246', '#fff', '#ce2b37']], ITA: ['v', ['#009246', '#fff', '#ce2b37']],
+  DE: ['h', ['#111', '#dd0000', '#ffce00']], GER: ['h', ['#111', '#dd0000', '#ffce00']],
+  FR: ['v', ['#0055a4', '#fff', '#ef4135']], FRA: ['v', ['#0055a4', '#fff', '#ef4135']],
+  PT: ['v', ['#006600', '#006600', '#ff0000', '#ff0000', '#ff0000']], POR: ['v', ['#006600', '#006600', '#ff0000', '#ff0000', '#ff0000']],
+  NL: ['h', ['#ae1c28', '#fff', '#21468b']], NED: ['h', ['#ae1c28', '#fff', '#21468b']],
+  TR: ['h', ['#e30a17']], SA: ['h', ['#006c35']], US: ['h', ['#b22234', '#fff', '#b22234', '#fff', '#3c3b6e']],
+  BRA: ['h', ['#009c3b', '#ffdf00', '#002776', '#ffdf00', '#009c3b']], ARG: ['h', ['#74acdf', '#fff', '#74acdf']],
+  BEL: ['v', ['#111', '#fdda24', '#ef3340']], URU: ['h', ['#fff', '#0038a8', '#fff', '#0038a8', '#fff']],
+  CRO: ['h', ['#ff0000', '#fff', '#171796']], EGY: ['h', ['#ce1126', '#fff', '#111']], MAR: ['h', ['#c1272d']],
+};
+const PITCH = { GK: [6, 20], CB: [15, 20], RB: [17, 33], LB: [17, 7], DM: [25, 20], CM: [32, 20], AM: [40, 20], RW: [47, 33], LW: [47, 7], ST: [53, 20] };
+function art(id) {
+  const c = G.cardCat(id), k = G.cardKey(id);
+  if (c === 'pos') {
+    if (k === 'K') return '<div class="armband">C</div>';
+    if ('WEA'.includes(k)) return `<div class="glyph">${{ W: 'WC', E: 'EURO', A: 'COPA' }[k]}</div>`.replace('class="glyph"', `class="glyph" style="font-size:calc(var(--w)*${k === 'W' ? .34 : .22})"`);
+    const [x, y] = PITCH[k];
+    return `<svg viewBox="0 0 60 40" role="img" aria-label="${esc(G.POSITIONS[k])} on a pitch"><rect x="1" y="1" width="58" height="38" rx="2" fill="#2f7a55"/><g fill="none" stroke="#e8f3ec" stroke-width=".9" opacity=".85"><rect x="1" y="1" width="58" height="38" rx="2"/><line x1="30" y1="1" x2="30" y2="39"/><circle cx="30" cy="20" r="6"/><rect x="1" y="11" width="8" height="18"/><rect x="51" y="11" width="8" height="18"/></g><circle cx="${x}" cy="${y}" r="4.2" fill="#f4c430" stroke="#13261c" stroke-width="1.2"/></svg>`;
+  }
+  const f = FLAGS[k];
+  if (!f) return `<div class="glyph" style="color:var(--ink)">${esc(k)}</div>`;
+  return `<div class="flag ${f[0]}">${f[1].map(col => `<i style="background:${col}"></i>`).join('')}</div>`;
+}
+function cardHTML(id, size = 'sm') {
+  const c = G.cardCat(id), k = G.cardKey(id);
+  const special = c === 'pos' && 'KWEA'.includes(k);
+  return `<div class="card ${size} c-${c}${special ? ' special' : ''}" title="${esc(G.CATS[c].label + ': ' + G.cardName(id))}">
+    <div class="card-top">${esc(G.CATS[c].label)}</div>
+    <div class="card-art">${art(id)}</div>
+    <div class="card-name">${esc(G.cardName(id))}</div></div>`;
+}
+
+/* ---------------- screens & feedback ---------------- */
+function show(id) { for (const s of ['home', 'lobby', 'game', 'message']) $('#' + s).hidden = s !== id; }
+function message(title, text) { $('#msgTitle').textContent = title; $('#msgText').textContent = text; show('message'); }
+let toastT = null;
+function toast(text, kind = '') {
+  const t = $('#toast'); t.textContent = text; t.className = 'toast ' + kind; t.hidden = false;
+  clearTimeout(toastT); toastT = setTimeout(() => { t.hidden = true; }, 4200);
+}
+function feedback(text, kind = '') { const f = $('#feedback'); f.textContent = text || ''; f.className = 'feedback ' + kind; }
+function connBanner(text) { const c = $('#conn'); c.textContent = text || ''; c.hidden = !text; }
+
+/* ---------------- networking: host ---------------- */
+const PEER_OPTS = { debug: 0 };
+function hostKey(c) { return 'fk_host_' + c; }
+function guestKey(c) { return 'fk_guest_' + c; }
+
+function becomeHost(roomCode, state, pid) {
+  role = 'host'; code = roomCode; st = state; myPid = pid;
+  history.replaceState(null, '', '?room=' + code);
+  saveHost();
+  openHostPeer(0);
+  setInterval(() => { if (st && G.tick(st, Date.now())) changed(); }, 400);
+  pushViews();
+}
+function saveHost() { store.set(hostKey(code), { st, pid: myPid, savedAt: Date.now() }); }
+function openHostPeer(attempt) {
+  connBanner(attempt ? 'Reopening your room…' : 'Opening your room…');
+  peer = new Peer(PREFIX + code, PEER_OPTS);
+  peer.on('open', () => connBanner(''));
+  peer.on('connection', onGuestConn);
+  peer.on('disconnected', () => { connBanner('Connection to the matchmaking server dropped. Reconnecting…'); setTimeout(() => { try { peer.reconnect(); } catch {} }, 1500); });
+  peer.on('error', e => {
+    if (e.type === 'unavailable-id' && attempt < 20) { peer.destroy(); setTimeout(() => openHostPeer(attempt + 1), 2500); return; }
+    if (e.type === 'unavailable-id') { connBanner(''); message('This room is open somewhere else', 'This room is already being hosted in another tab or device. Close the other one and reload this page.'); return; }
+    if (['network', 'server-error', 'socket-error', 'socket-closed'].includes(e.type)) { connBanner('Network problem. Retrying…'); setTimeout(() => { if (peer.disconnected && !peer.destroyed) try { peer.reconnect(); } catch {} }, 3000); return; }
+    console.warn('peer error', e.type, e);
+  });
+}
+function onGuestConn(conn) {
+  conn.on('data', msg => hostHandle(conn, msg));
+  conn.on('close', () => {
+    const e = conns.get(conn.connectionId); conns.delete(conn.connectionId);
+    if (e && e.pid && st) {
+      const p = st.players.find(x => x.id === e.pid);
+      if (p && ![...conns.values()].some(v => v.pid === e.pid)) { p.online = false; changed(); }
+    }
+  });
+  conn.on('error', () => {});
+}
+function hostHandle(conn, msg) {
+  if (!msg || typeof msg !== 'object' || !st) return;
+  let entry = conns.get(conn.connectionId);
+  if (!entry) { entry = { conn, pid: null }; conns.set(conn.connectionId, entry); }
+  try {
+    if (msg.t === 'hello') {
+      let p = typeof msg.token === 'string' && G.byToken(st, msg.token);
+      if (!p) {
+        if (!msg.name) throw new G.GameError('Your seat in this room no longer exists. Join again with your name.');
+        p = G.join(st, msg.name);
+      }
+      // drop older connections of the same player (e.g. refreshed tab)
+      for (const [id, v] of conns) if (v.pid === p.id && v.conn !== conn) { try { v.conn.close(); } catch {} conns.delete(id); }
+      entry.pid = p.id; p.online = true;
+      safeSend(conn, { t: 'welcome', pid: p.id, token: p.token, code: st.code });
+      changed();
+      return;
+    }
+    if (msg.t === 'act') {
+      const p = st.players.find(x => x.id === entry.pid);
+      if (!p) throw new G.GameError('You are not in this room.');
+      const res = applyAct(p, msg);
+      safeSend(conn, { t: 'result', rid: msg.rid, ...res });
+    }
+  } catch (e) {
+    safeSend(conn, { t: 'result', rid: msg.rid, error: e instanceof G.GameError ? e.message : 'Something went wrong on the host.' });
+    if (!(e instanceof G.GameError)) console.error(e);
+  }
+}
+function safeSend(conn, m) { try { if (conn.open) conn.send(m); } catch {} }
+function applyAct(p, msg) {
+  const now = Date.now();
+  let res = {};
+  switch (msg.a) {
+    case 'ready': G.setReady(st, p, !!msg.v); break;
+    case 'settings': G.setSettings(st, p, msg.v || {}); break;
+    case 'start': G.start(st, p, now); break;
+    case 'play': G.play(st, p, String(msg.card), now); break;
+    case 'answer': {
+      const r = G.answer(st, p, String(msg.name || '').slice(0, 60), now);
+      res = { msg: r.msg, kind: r.kind };
+      if (!r.changed) return res;
+      break;
+    }
+    case 'giveup': G.giveUp(st, p, now); break;
+    case 'leave': {
+      G.leave(st, p, now);
+      for (const [id, v] of conns) if (v.pid === p.id) { safeSend(v.conn, { t: 'left' }); conns.delete(id); }
+      break;
+    }
+    case 'kick': {
+      if (p.id !== st.hostId) throw new G.GameError('Only the host can remove players.');
+      const target = st.players.find(x => x.id === msg.pid);
+      if (!target || target.id === p.id) throw new G.GameError('Player not found.');
+      G.leave(st, target, now);
+      for (const [id, v] of conns) if (v.pid === target.id) { safeSend(v.conn, { t: 'kicked' }); conns.delete(id); }
+      break;
+    }
+    case 'rematch': G.rematch(st, p); break;
+    default: throw new G.GameError('Unknown action.');
+  }
+  changed();
+  return res;
+}
+function changed() { saveHost(); pushViews(); }
+function pushViews() {
+  const now = Date.now();
+  for (const { conn, pid } of conns.values()) if (pid) safeSend(conn, { t: 'state', view: G.viewFor(st, pid, now) });
+  applyView(G.viewFor(st, myPid, now));
+}
+
+/* ---------------- networking: guest ---------------- */
+function becomeGuest(roomCode, token, name) {
+  role = 'guest'; code = roomCode; myToken = token; pendingName = name;
+  history.replaceState(null, '', '?room=' + code);
+  connBanner('Connecting to the room…');
+  peer = new Peer(PEER_OPTS);
+  peer.on('open', dial);
+  peer.on('disconnected', () => { if (!closedForGood) setTimeout(() => { try { peer.reconnect(); } catch {} }, 1500); });
+  peer.on('error', e => {
+    if (e.type === 'peer-unavailable') {
+      if (!view) { connBanner(''); if (!myToken) { show('home'); $('#joinError').textContent = `Room ${code} isn't open. Check the code, or ask the host to open their page.`; peer.destroy(); return; } }
+      connBanner('The host is offline. Waiting for them to come back…');
+      scheduleRedial(4000); return;
+    }
+    if (['network', 'server-error', 'socket-error', 'socket-closed'].includes(e.type)) { connBanner('Network problem. Retrying…'); scheduleRedial(3000); return; }
+    console.warn('peer error', e.type, e);
+  });
+}
+function scheduleRedial(ms) { if (closedForGood) return; clearTimeout(redialTimer); redialTimer = setTimeout(dial, ms); }
+function dial() {
+  if (closedForGood) return;
+  if (peer.disconnected) { try { peer.reconnect(); } catch {} scheduleRedial(2000); return; }
+  try { hostConn && hostConn.close(); } catch {}
+  const c = peer.connect(PREFIX + code, { reliable: true });
+  hostConn = c;
+  const giveUpT = setTimeout(() => { if (!c.open && hostConn === c) { try { c.close(); } catch {} scheduleRedial(1000); } }, 9000);
+  c.on('open', () => { clearTimeout(giveUpT); connBanner(''); c.send({ t: 'hello', token: myToken, name: pendingName }); });
+  c.on('data', onHostMsg);
+  c.on('close', () => { if (hostConn === c && !closedForGood) { connBanner('Lost connection to the host. Reconnecting…'); scheduleRedial(2500); } });
+  c.on('error', () => {});
+}
+function onHostMsg(m) {
+  if (!m || typeof m !== 'object') return;
+  if (m.t === 'welcome') { myPid = m.pid; myToken = m.token; store.set(guestKey(code), { token: m.token }); return; }
+  if (m.t === 'state') { applyView(m.view); return; }
+  if (m.t === 'result') {
+    const p = pending.get(m.rid);
+    if (p) { pending.delete(m.rid); p(m); }
+    else if (m.error) { // hello rejected
+      if (!view) { closedForGood = true; store.del(guestKey(code)); connBanner(''); show('home'); $('#joinError').textContent = m.error; $('#joinCode').value = code; }
+      else toast(m.error, 'bad');
+    }
+    return;
+  }
+  if (m.t === 'kicked' || m.t === 'left' || m.t === 'closed') {
+    closedForGood = true; store.del(guestKey(code)); try { peer.destroy(); } catch {}
+    connBanner('');
+    message(m.t === 'kicked' ? 'You were removed from the room' : m.t === 'closed' ? 'The host closed the room' : 'You left the game',
+      m.t === 'left' ? 'Thanks for playing.' : 'Ask the host for a new link if you want to play again.');
+  }
+}
+
+/* ---------------- actions (both roles) ---------------- */
+function act(a, args = {}) {
+  if (role === 'host') {
+    const p = st.players.find(x => x.id === myPid);
+    try { return Promise.resolve(applyAct(p, { a, ...args })); }
+    catch (e) { return Promise.resolve({ error: e instanceof G.GameError ? e.message : 'Something went wrong.' }); }
+  }
+  if (!hostConn || !hostConn.open) return Promise.resolve({ error: 'Not connected to the host right now.' });
+  const rid = ++ridN;
+  return new Promise(res => {
+    pending.set(rid, res);
+    hostConn.send({ t: 'act', a, rid, ...args });
+    setTimeout(() => { if (pending.has(rid)) { pending.delete(rid); res({ error: 'The host didn’t respond. Check your connection.' }); } }, 8000);
+  });
+}
+async function doAct(a, args) {
+  const r = await act(a, args);
+  if (r.error) toast(r.error, 'bad');
+  return r;
+}
+
+/* ---------------- rendering ---------------- */
+const nameOf = id => (view.players.find(p => p.id === id) || {}).name || 'Someone';
+function applyView(v) {
+  view = v; viewAt = performance.now();
+  if (v.phase === 'lobby') renderLobby(); else renderGame();
+  if (v.event && v.event.seq !== lastSeq) {
+    const first = lastSeq === 0; lastSeq = v.event.seq;
+    if (!first && v.event.kind !== 'played' && v.event.pid !== myPid) toast(v.event.text, v.event.bad ? 'bad' : v.event.kind === 'correct' || v.event.kind === 'win' ? 'good' : '');
+  }
+  if (v.phase !== lastPhase) {
+    if (lastPhase === 'lobby' || (lastPhase === null && v.phase !== 'lobby')) feedback('');
+    lastPhase = v.phase;
+  }
+}
+
+function renderLobby() {
+  show('lobby');
+  $('#overlay').hidden = true;
+  const isHost = view.hostId === myPid;
+  const link = location.origin + location.pathname + '?room=' + view.code;
+  $('#lobbyCode').textContent = view.code;
+  if ($('#inviteLink').value !== link) $('#inviteLink').value = link;
+  $('#lobbyCount').textContent = `(${view.players.length}/8)`;
+  $('#lobbyPlayers').innerHTML = view.players.map(p => `<li>
+      <span class="nm">${esc(p.name)}${p.id === myPid ? ' <span class="muted">(you)</span>' : ''}</span>
+      ${p.id === view.hostId ? '<span class="pill host">Host</span>' : p.ready ? '<span class="pill ok">Ready</span>' : '<span class="pill">Not ready</span>'}
+      ${!p.online ? '<span class="pill off">Offline</span>' : ''}
+      ${isHost && p.id !== myPid ? `<button class="x" type="button" data-kick="${esc(p.id)}">Remove</button>` : ''}
+    </li>`).join('');
+  const me = view.players.find(p => p.id === myPid);
+  const notReady = view.players.filter(p => !p.ready && p.id !== view.hostId);
+  let actions = '';
+  if (isHost) actions += `<button class="btn" type="button" id="startBtn" ${view.players.length < 2 || notReady.length ? 'disabled' : ''}>Start game</button>`;
+  else if (me) actions += `<button class="btn" type="button" id="readyBtn">${me.ready ? 'I’m not ready' : 'I’m ready'}</button>`;
+  actions += `<button class="btn ghost" type="button" id="lobbyLeave">${isHost ? 'Close room' : 'Leave'}</button>`;
+  $('#lobbyActions').innerHTML = actions;
+  $('#lobbyHint').textContent = view.players.length < 2 ? 'Send the invite link to your friends. You need at least 2 players.'
+    : notReady.length ? `Waiting for ${notReady.map(p => p.name).join(', ')} to be ready.`
+    : isHost ? 'Everyone is ready. Start when you like.' : 'Waiting for the host to start.';
+  $('#timerSeg').innerHTML = [20, 30, 45, 60, 90].map(s => `<button type="button" data-secs="${s}" aria-pressed="${view.settings.turnSecs === s}" ${isHost ? '' : 'disabled'}>${s}s</button>`).join('');
+}
+
+function renderGame() {
+  show('game');
+  const v = view, isMyTurn = v.cur === myPid;
+  $('#gCode').textContent = 'Room ' + v.code;
+  // seats
+  $('#seats').innerHTML = v.players.map(p => `<li class="seat${p.id === v.cur && v.phase !== 'opening' && v.phase !== 'over' ? ' turn' : ''}${p.online ? '' : ' offline'}${p.id === myPid ? ' me' : ''}">
+      <span class="mini" aria-hidden="true">${p.count}</span>
+      <span><span class="nm">${esc(p.name)}</span><br><span class="sub">${p.count} card${p.count === 1 ? '' : 's'}${p.online ? '' : ' · offline'}${p.id === v.hostId ? ' · host' : ''}</span></span>
+    </li>`).join('');
+  // banner
+  let banner = '';
+  if (v.phase === 'opening') banner = '<b>Kick-off:</b> everyone, name a footballer who fits all three cards. First correct answer starts!';
+  else if (v.phase === 'play') banner = isMyTurn ? '<b>Your turn:</b> play a card onto its matching slot.' : `Waiting for <b>${esc(nameOf(v.cur))}</b> to play a card…`;
+  else if (v.phase === 'answer') banner = isMyTurn ? '<b>Your turn:</b> now name a footballer who fits all three cards.' : `<b>${esc(nameOf(v.cur))}</b> is thinking of a footballer…`;
+  else if (v.phase === 'over') banner = `<b>${esc(nameOf(v.winnerId))}</b> wins!`;
+  $('#banner').innerHTML = banner;
+  // table slots
+  const canPlay = v.phase === 'play' && isMyTurn;
+  if (selected && (!canPlay || !v.hand.includes(selected))) selected = null;
+  const targetCat = selected ? G.cardCat(selected) : null;
+  const slotsHTML = CAT_ORDER.map(c => `<button type="button" class="slot${targetCat === c ? ' target' : ''}" data-slot="${c}" ${targetCat === c ? '' : 'tabindex="-1"'} aria-label="${esc(G.CATS[c].label)}: ${esc(v.table ? G.cardName(v.table[c]) : '')}">
+      <span class="label">${esc(G.CATS[c].label)}</span>${v.table ? cardHTML(v.table[c], 'lg') : ''}</button>`).join('');
+  const sig = JSON.stringify([v.table, targetCat]);
+  if ($('#slots').dataset.sig !== sig) { $('#slots').innerHTML = slotsHTML; $('#slots').dataset.sig = sig; }
+  $('#pileN').textContent = `${v.deckCount} to draw · ${v.usedCount} used`;
+  // answer box
+  const canAnswer = v.phase === 'opening' || (v.phase === 'answer' && isMyTurn);
+  const inp = $('#answerInput');
+  const wasDisabled = inp.disabled;
+  inp.disabled = !canAnswer; $('#answerBtn').disabled = !canAnswer;
+  inp.placeholder = canAnswer ? 'Name a footballer…' : v.phase === 'play' && isMyTurn ? 'Play a card first' : 'Wait for your turn';
+  if (canAnswer && wasDisabled) { inp.value = ''; if (matchMedia('(pointer:fine)').matches) inp.focus({ preventScroll: true }); }
+  // hand
+  $('#handCount').textContent = `(${v.hand.length})`;
+  const hand = [...v.hand].sort((a, b) => CAT_ORDER.indexOf(G.cardCat(a)) - CAT_ORDER.indexOf(G.cardCat(b)) || G.cardName(a).localeCompare(G.cardName(b)));
+  const handEl = $('#hand');
+  handEl.classList.toggle('can', canPlay);
+  const hsig = JSON.stringify([hand, selected, canPlay]);
+  if (handEl.dataset.sig !== hsig) {
+    handEl.innerHTML = hand.length ? hand.map(id => `<button type="button" class="cardbtn" data-card="${esc(id)}" ${canPlay ? '' : 'tabindex="-1"'} aria-label="${esc(G.CATS[G.cardCat(id)].label + ': ' + G.cardName(id))}">${cardHTML(id, 'sm').replace('class="card sm', `class="card sm${id === selected ? ' sel' : ''}`)}</button>`).join('')
+      : '<p class="hint">No cards left.</p>';
+    handEl.dataset.sig = hsig;
+  }
+  $('#handHint').textContent = canPlay ? (selected ? `Tap the highlighted ${G.CATS[G.cardCat(selected)].label} slot (or tap the card again) to play it.` : 'Pick a card to play.') : '';
+  $('#giveUp').hidden = !(isMyTurn && (v.phase === 'play' || v.phase === 'answer'));
+  // history
+  $('#history').innerHTML = v.history.length ? v.history.map(h => {
+    const combo = h.table ? CAT_ORDER.map(c => G.cardName(h.table[c])).join(' · ') : '';
+    let line, cls = '';
+    if (h.kind === 'correct' || h.kind === 'opening') { cls = 'ok'; line = `<span class="who">${esc(h.name)}</span> named <b>${esc(h.footballer)}</b>${h.kind === 'opening' ? ' to kick off' : ''}`; }
+    else if (h.kind === 'wrong') { cls = 'bad'; line = `<span class="who">${esc(h.name)}</span> said ${esc(h.footballer)}: wrong, drew ${h.draw}`; }
+    else if (h.kind === 'repeat') { cls = 'bad'; line = `<span class="who">${esc(h.name)}</span> repeated ${esc(h.footballer)}, drew ${h.draw}`; }
+    else if (h.kind === 'timeout') { cls = 'bad'; line = `<span class="who">${esc(h.name)}</span> ran out of time, drew ${h.draw}`; }
+    else if (h.kind === 'pass') { cls = 'bad'; line = `<span class="who">${esc(h.name)}</span> passed, drew ${h.draw}`; }
+    else line = esc(h.kind);
+    return `<li class="${cls}">${line}<span class="combo">${esc(combo)}</span></li>`;
+  }).join('') : '<li class="empty">Named footballers will appear here.</li>';
+  // game over
+  const ov = $('#overlay');
+  if (v.phase === 'over') {
+    ov.hidden = false;
+    const isHost = v.hostId === myPid;
+    $('#overTitle').textContent = v.winnerId === myPid ? 'You win!' : `${nameOf(v.winnerId)} wins`;
+    $('#overText').textContent = v.event && v.event.kind === 'win' ? v.event.text : '';
+    $('#overList').innerHTML = [...v.players].sort((a, b) => a.count - b.count).map(p => `<li class="${p.id === v.winnerId ? 'win' : ''}"><span>${esc(p.name)}</span><span>${p.count} card${p.count === 1 ? '' : 's'} left</span></li>`).join('');
+    $('#overActions').innerHTML = isHost ? '<button class="btn dark" type="button" id="rematchBtn">Rematch</button><button class="btn ghost" type="button" id="closeRoom">Close room</button>'
+      : '<p class="hint" style="color:var(--ink-soft)">Waiting for the host to start a rematch…</p><button class="btn ghost" type="button" id="overLeave">Leave</button>';
+  } else ov.hidden = true;
+  tickClock();
+}
+
+function tickClock() {
+  if (!view || view.phase === 'lobby') return;
+  const fill = $('#fill'), secs = $('#secs');
+  if (view.remainingMs == null || view.phase === 'over') { fill.style.transform = 'scaleX(0)'; secs.textContent = '–'; return; }
+  const left = Math.max(0, view.remainingMs - (performance.now() - viewAt));
+  fill.style.transform = `scaleX(${Math.min(1, left / view.totalMs)})`;
+  fill.className = 'fill' + (left <= 5000 ? ' danger' : left <= 10000 ? ' warn' : '');
+  secs.textContent = Math.ceil(left / 1000);
+}
+setInterval(tickClock, 200);
+
+/* ---------------- events ---------------- */
+document.addEventListener('click', async e => {
+  const t = e.target.closest('button, [data-open-rules]');
+  if (!t) return;
+  if (t.matches('[data-open-rules]')) { $('#rules').showModal(); return; }
+  if (t.id === 'copyLink') {
+    const v = $('#inviteLink').value;
+    try { await navigator.clipboard.writeText(v); t.textContent = 'Copied'; setTimeout(() => (t.textContent = 'Copy'), 1500); }
+    catch { $('#inviteLink').select(); }
+    return;
+  }
+  if (t.dataset.secs) { doAct('settings', { v: { turnSecs: +t.dataset.secs } }); return; }
+  if (t.dataset.kick) { doAct('kick', { pid: t.dataset.kick }); return; }
+  if (t.id === 'readyBtn') { const me = view.players.find(p => p.id === myPid); doAct('ready', { v: !me.ready }); return; }
+  if (t.id === 'startBtn') { doAct('start'); return; }
+  if (t.id === 'rematchBtn') { doAct('rematch'); return; }
+  if (t.id === 'lobbyLeave' || t.id === 'leaveBtn' || t.id === 'overLeave' || t.id === 'closeRoom') { leaveRoom(); return; }
+  if (t.id === 'giveUp') { const r = await doAct('giveup'); if (!r.error) feedback('You passed and drew 1 card.', 'bad'); return; }
+  if (t.dataset.card) {
+    if (!(view.phase === 'play' && view.cur === myPid)) return;
+    if (selected === t.dataset.card) { playSelected(); return; }
+    selected = t.dataset.card; renderGame(); return;
+  }
+  if (t.dataset.slot && selected && G.cardCat(selected) === t.dataset.slot) { playSelected(); return; }
+});
+async function playSelected() {
+  const card = selected; selected = null;
+  const r = await doAct('play', { card });
+  if (!r.error) feedback(`You played ${G.cardName(card)}. Now name a footballer.`, 'info');
+  else renderGame();
+}
+$('#answerForm').addEventListener('submit', async e => {
+  e.preventDefault();
+  const inp = $('#answerInput'); const name = inp.value.trim();
+  if (!name) return;
+  inp.value = '';
+  const r = await act('answer', { name });
+  if (r.error) feedback(r.error, 'bad'); else feedback(r.msg, r.kind);
+});
+function leaveRoom() {
+  if (role === 'host') {
+    for (const { conn } of conns.values()) safeSend(conn, { t: 'closed' });
+    store.del(hostKey(code));
+    setTimeout(() => { try { peer.destroy(); } catch {} location.href = location.pathname; }, 300);
+  } else {
+    act('leave').finally(() => { store.del(guestKey(code)); closedForGood = true; try { peer.destroy(); } catch {} location.href = location.pathname; });
+  }
+}
+
+/* ---------------- boot ---------------- */
+$('#createForm').addEventListener('submit', e => {
+  e.preventDefault();
+  const name = $('#createName').value.trim(); if (!name) return;
+  store.set('fk_name', name);
+  const { st: s, player } = G.newGame(G.roomCode(), name);
+  becomeHost(s.code, s, player.id);
+});
+$('#joinForm').addEventListener('submit', e => {
+  e.preventDefault();
+  const c = $('#joinCode').value.trim().toUpperCase().replace(/[^A-Z0-9]/g, '');
+  const name = $('#joinName').value.trim();
+  if (c.length !== 5) { $('#joinError').textContent = 'Room codes have 5 letters.'; return; }
+  if (!name) return;
+  store.set('fk_name', name);
+  $('#joinError').textContent = '';
+  closedForGood = false;
+  if (peer) { try { peer.destroy(); } catch {} }
+  becomeGuest(c, null, name);
+});
+$('#joinCode').addEventListener('input', e => { e.target.value = e.target.value.toUpperCase(); });
+
+function boot() {
+  $('#heroCards').innerHTML = ['in.EN.1', 'pos.CB.1', 'nat.ARG.1'].map(id => cardHTML(id, 'sm')).join('');
+  const saved = store.get('fk_name'); if (saved) { $('#createName').value = saved; $('#joinName').value = saved; }
+  const rc = (new URLSearchParams(location.search).get('room') || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 5);
+  if (rc) {
+    const h = store.get(hostKey(rc));
+    if (h && h.st) {
+      // resume as host; give the current player a fresh clock since the game paused while we were away
+      const s = h.st; const now = Date.now();
+      s.players.forEach(p => { p.online = p.id === h.pid; });
+      if (s.deadline) s.deadline = now + (s.phase === 'opening' ? 90000 : s.settings.turnSecs * 1000);
+      becomeHost(rc, s, h.pid); return;
+    }
+    const g = store.get(guestKey(rc));
+    if (g && g.token) { becomeGuest(rc, g.token, null); return; }
+    $('#joinCode').value = rc;
+    show('home');
+    setTimeout(() => $('#joinName').focus(), 50);
+    return;
+  }
+  show('home');
+}
+if (typeof Peer === 'undefined') message('Couldn’t load the game', 'A script failed to load. Check your connection and reload the page.');
+else boot();
