@@ -1231,6 +1231,17 @@ Darren Fletcher|SCO|CM|EN|KLC||1984|MAN|R
 Aaron Ramsey|WAL|CM|EN IT FR|LC||1990|LON TUR|
 Craig Bellamy|WAL|ST|EN|||1979|LIV MAN LON|R
 Gylfi Sigurðsson|ISL|AM|EN DE|||1989|LIV LON|
+David Raya|ESP|GK|EN|WEL||1995-09-15|LON|
+Pedro Porro|ESP|RB|EN ES PT|WL||1999-09-13|LON LIS|
+Pau Cubarsí|ESP|CB|ES|WLC|cubarsi|2007-01-22|BCN|
+Martín Zubimendi|ESP|DM|EN ES|WELC|zubimendi|1999-02-02|LON|
+Álex Grimaldo|ESP|LB|DE PT|WELC|grimaldo|1995-09-20|LIS|
+Eric García|ESP|CB|EN ES|WLC||2001-01-09|MAN BCN|
+Yéremy Pino|ESP|RW|EN ES|W||2002-10-20|LON|
+Borja Iglesias|ESP|ST|ES DE|WC||1993-01-17||
+Joan García|ESP|GK|ES|WL||2001-05-04|BCN|
+Álex Baena|ESP|AM|ES|WE|baena|1997-07-20|MAD|
+Antoine Semenyo|GHA|RW|EN|C|semenyo|2000-01-07|MAN|
 `;
 const CITY_COUNTRY = { LON: 'EN', MAN: 'EN', LIV: 'EN', MAD: 'ES', BCN: 'ES', MIL: 'IT', TUR: 'IT', ROM: 'IT', MUN: 'DE', PAR: 'FR', LIS: 'PT', IST: 'TR' };
 for (const line of MORE.trim().split('\n')) {
@@ -1252,6 +1263,24 @@ for (const line of MORE.trim().split('\n')) {
   for (const k of p.countries) if (!COUNTRIES[k]) throw new Error(`Unknown country ${k} for ${name}`);
   PLAYERS.push(p);
 }
+// ---- 2026 updates (World Cup 2026, 2025–26 league and cup winners, 2026 retirements and transfers) ----
+const U2026 = {
+  // Spain won the 2026 World Cup (1–0 a.e.t. v Argentina, 19 July 2026)
+  W: ['Unai Simón','Marcos Llorente','Aymeric Laporte','Marc Cucurella','Mikel Merino','Fabián Ruiz','Gavi','Rodri','Pedri','Ferran Torres','Dani Olmo','Nico Williams','Lamine Yamal','Mikel Oyarzabal'],
+  // 2025–26 champions: Arsenal (EN), Barcelona (ES), Inter (IT), Bayern (DE), PSG (FR), Porto (PT), PSV (NL), Galatasaray (TR), Al-Nassr (SA)
+  L: ['Bukayo Saka','Declan Rice','William Saliba','Martin Ødegaard','Kai Havertz','Gabriel Martinelli','Gabriel Magalhães','Leandro Trossard','Mikel Merino','Viktor Gyökeres','Riccardo Calafiori','Kepa Arrizabalaga','Marcus Rashford'],
+  // 2026 cups: FA Cup Man City, Coppa Italia Inter, DFB-Pokal Bayern, Copa del Rey Real Sociedad
+  C: ['Omar Marmoush','Tijjani Reijnders','Marcus Thuram','Harry Kane','Michael Olise','Kim Min-jae'],
+  // retired during 2026
+  R: ['Juan Mata','Pedro','Lukas Podolski','Mamadou Sakho','Aaron Ramsey','Diego Costa','Oscar','Ashley Young','Kasper Schmeichel','James Milner','César Azpilicueta'],
+  // summer 2026 moves: [player, country, city]
+  moves: [['Enzo Fernández','EN','MAN'],['Bradley Barcola','EN','LIV'],['Sandro Tonali','EN','LON'],['Rodri','ES','BCN'],['Bruno Guimarães','EN','LON'],['Mohamed Salah','TR',''],['Casemiro','US','']],
+};
+const byName = n => { const p = PLAYERS.find(x => x.name === n); if (!p) throw new Error('2026 update: unknown player ' + n); return p; };
+for (const k of ['W', 'L', 'C']) for (const n of U2026[k]) byName(n).hon.add(k);
+for (const n of U2026.R) byName(n).retired = true;
+for (const [n, c, city] of U2026.moves) { const p = byName(n); p.countries.add(c); if (city) p.cities.add(city); }
+
 // a city always implies its country
 for (const p of PLAYERS) for (const c of p.cities) { if (!CITY_COUNTRY[c]) throw new Error(`Unknown city ${c} for ${p.name}`); p.countries.add(CITY_COUNTRY[c]); }
 
