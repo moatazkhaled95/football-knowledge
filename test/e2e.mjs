@@ -138,6 +138,8 @@ try {
       const s = G.solutions(t).filter(x => !st.used.includes(x.id));
       if (s.length) { pick = c; f = s[0]; break; }
     }
+    const spare = !f && cur.hand.length > 1 && (pow(cur, 'Y') || pow(cur, 'R'));
+    if (spare) { await tapPower(page, spare); console.log(`  ${cur.name} is stuck, plays ${G.cardName(spare)}`); turns++; await sleep(500); continue; }
     pick = pick || cur.hand.find(c => G.cardCat(c) !== 'pow');
     if (!pick) { await page.click('#giveUp'); console.log(`  ${cur.name} only has power cards, passes`); turns++; await sleep(400); continue; }
     await page.waitForSelector('#hand.can', { timeout: 15000 });
