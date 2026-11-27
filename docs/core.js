@@ -629,6 +629,13 @@ function nextTurn(st, now, fromIndex = st.cur) {
 function penalty(st, p, n, kind, text, now, extra = {}) {
   const got = draw(st, p, n);
   log(st, { kind, pid: p.id, name: p.name, draw: got, table: { ...st.table }, ...extra });
+  if (got < n) {
+    // every card is already in someone's hand: the game can't go on, fewest cards wins
+    const best = st.players.reduce((a, b) => (b.hand.length < a.hand.length ? b : a));
+    st.phase = 'over'; st.winnerId = best.id; st.deadline = null;
+    emit(st, { kind: 'win', pid: best.id, text: `The draw pile is empty. ${best.name} wins with the fewest cards (${best.hand.length}).` });
+    return;
+  }
   emit(st, { kind, pid: p.id, text: `${text} ${p.name} draws ${got} card${got === 1 ? '' : 's'}.`, bad: true });
   nextTurn(st, now, idx(st, p));
 }

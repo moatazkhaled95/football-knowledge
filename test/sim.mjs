@@ -60,7 +60,7 @@ for (let g = 0; g < 300; g++) {
   }
   if (st.phase !== 'over') throw new Error('game did not finish');
   const w = st.players.find(p => p.id === st.winnerId);
-  if (!w || (w.hand.length !== 0 && st.players.length > 1)) throw new Error('bad winner');
+  if (!w || w.hand.length > Math.min(...st.players.map(p => p.hand.length))) throw new Error('bad winner');
   G.rematch(st, st.players.find(p => p.id === st.hostId));
   if (st.phase !== 'lobby') throw new Error('rematch failed');
   games++; turnsTotal += turns;
