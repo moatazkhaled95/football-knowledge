@@ -46,7 +46,10 @@ function art(id) {
   const c = G.cardCat(id), k = G.cardKey(id);
   if (c === 'pos') {
     if (k === 'K') return '<div class="armband">C</div>';
-    if ('WEA'.includes(k)) return `<div class="glyph">${{ W: 'WC', E: 'EURO', A: 'COPA' }[k]}</div>`.replace('class="glyph"', `class="glyph" style="font-size:calc(var(--w)*${k === 'W' ? .34 : .22})"`);
+    if (G.isSpecial(k)) {
+      const txt = { W: 'WC', E: 'EURO', A: 'COPA', L: 'TITLE', C: 'CUP' }[k];
+      return `<div class="glyph" style="font-size:calc(var(--w)*${txt.length <= 3 ? .34 : .21})">${txt}</div>`;
+    }
     const [x, y] = PITCH[k];
     return `<svg viewBox="0 0 60 40" role="img" aria-label="${esc(G.POSITIONS[k])} on a pitch"><rect x="1" y="1" width="58" height="38" rx="2" fill="#2f7a55"/><g fill="none" stroke="#e8f3ec" stroke-width=".9" opacity=".85"><rect x="1" y="1" width="58" height="38" rx="2"/><line x1="30" y1="1" x2="30" y2="39"/><circle cx="30" cy="20" r="6"/><rect x="1" y="11" width="8" height="18"/><rect x="51" y="11" width="8" height="18"/></g><circle cx="${x}" cy="${y}" r="4.2" fill="#f4c430" stroke="#13261c" stroke-width="1.2"/></svg>`;
   }
@@ -56,7 +59,7 @@ function art(id) {
 }
 function cardHTML(id, size = 'sm') {
   const c = G.cardCat(id), k = G.cardKey(id);
-  const special = c === 'pos' && 'KWEA'.includes(k);
+  const special = c === 'pos' && G.isSpecial(k);
   return `<div class="card ${size} c-${c}${special ? ' special' : ''}" title="${esc(G.CATS[c].label + ': ' + G.cardName(id))}">
     <div class="card-top">${esc(G.CATS[c].label)}</div>
     <div class="card-art">${art(id)}</div>

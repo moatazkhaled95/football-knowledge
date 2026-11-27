@@ -12,9 +12,10 @@ export const COUNTRIES = { EN:'England', ES:'Spain', IT:'Italy', DE:'Germany', F
 export const POSITIONS = {
   GK:'Goalkeeper', CB:'Centre-back', RB:'Right-back', LB:'Left-back', DM:'Defensive midfielder', CM:'Central midfielder',
   AM:'Attacking midfielder', RW:'Right winger', LW:'Left winger', ST:'Striker',
-  K:'Captain', W:'World Cup Winner', E:'Euro Winner', A:'Copa América Winner',
+  K:'Captain', W:'World Cup Winner', E:'Euro Winner', A:'Copa América Winner', L:'League Title Winner', C:'Cup Winner',
 };
-export const SPECIAL_POS = { K:'Captained a club or their national team', W:'In a World Cup-winning squad', E:'In a European Championship-winning squad', A:'In a Copa América-winning squad' };
+export const SPECIAL_POS = { K:'Captained a club or their national team', W:'In a World Cup-winning squad', E:'In a European Championship-winning squad', A:'In a Copa América-winning squad', L:'Won a top-flight national league title', C:'Won a main national cup (FA Cup, Copa del Rey, Coppa Italia, DFB-Pokal…)' };
+export const isSpecial = k => Object.prototype.hasOwnProperty.call(SPECIAL_POS, k);
 export const NATS = {
   BRA:'Brazilian', ARG:'Argentinian', FRA:'French', ENG:'English', ESP:'Spanish', GER:'German', POR:'Portuguese', NED:'Dutch',
   ITA:'Italian', BEL:'Belgian', URU:'Uruguayan', CRO:'Croatian', EGY:'Egyptian', MAR:'Moroccan',
@@ -29,7 +30,7 @@ export const DECK = [
   ...['EN','ES','IT','DE','FR'].map(k => ['in', k, 3]),
   ...['PT','NL','TR','SA','US'].map(k => ['in', k, 2]),
   ...['GK','CB','RB','LB','DM','CM','AM','RW','LW','ST'].map(k => ['pos', k, 2]),
-  ...['K','W','E','A'].map(k => ['pos', k, 2]),
+  ...['K','W','E','A','L','C'].map(k => ['pos', k, 2]),
   ...['BRA','ARG','FRA','ENG','ESP','GER','POR','NED','ITA'].map(k => ['nat', k, 3]),
   ...['BEL','URU','CRO','EGY','MAR'].map(k => ['nat', k, 2]),
 ];
@@ -464,6 +465,13 @@ export const PLAYERS = RAW.trim().split('\n').map((line, id) => {
   };
 });
 
+// League title (L) and main national cup (C): most players on the list won both, so only the exceptions are listed.
+// Cups = the main national cup only (FA Cup, Copa del Rey, Coppa Italia, DFB-Pokal, Coupe de France, Taça de Portugal, KNVB Cup, Copa do Brasil…), not league cups or super cups.
+const NO_LEAGUE = new Set(['Bruno Fernandes','Marcus Rashford','Steven Gerrard','Fernando Torres','Jamie Carragher','Bukayo Saka','Martin Ødegaard','Declan Rice','William Saliba','Pierre-Emerick Aubameyang','Santi Cazorla','Per Mertesacker','Kai Havertz','Gabriel Martinelli','Jorginho','Thomas Partey','Mason Mount','Christian Pulisic','Son Heung-min','Hugo Lloris','Antoine Griezmann','Gary Lineker','Marco Reus','Jadon Sancho','Ciro Immobile','Dušan Vlahović','Pauleta','Marek Hamšík','Lorenzo Insigne','Dimitri Payet','Omar Marmoush','Sofyan Amrabat','Youssef En-Nesyri','Marouane Fellaini','Leandro Trossard','Riccardo Calafiori','Sandro Tonali','Timo Werner','Laurent Koscielny','Bacary Sagna','Youri Djorkaeff','Peter Crouch','Alejandro Garnacho','Emiliano Martínez','Cristian Romero','Rodrigo De Paul','Nahuel Molina','Richarlison','Emmanuel Adebayor']);
+const NO_CUP = new Set(['Rio Ferdinand','Nemanja Vidić','Javier Hernández','Diego Forlán','Dimitar Berbatov','Samir Nasri','Darwin Núñez','Alexis Mac Allister','Martin Ødegaard','Declan Rice','William Saliba','Kai Havertz','Gabriel Martinelli','Jorginho','Thomas Partey','Cole Palmer','Enzo Fernández','Mason Mount','Harry Kane','Son Heung-min','Jürgen Klinsmann','Ronaldinho','Christian Vieri','João Félix','Michael Olise','Karl-Heinz Riedle','David Trezeguet','Franco Baresi','Rafael Leão','Theo Hernández','Mike Maignan','Alexandre Pato','Marcus Thuram','Dimitri Payet','Thomas Lemar','Kieran Trippier','Omar Marmoush','Youssef En-Nesyri','Leandro Trossard','Davor Šuker','Riccardo Calafiori','Sandro Tonali','Fernando Llorente','Timo Werner','Chris Waddle','Cristian Romero','Rodrigo De Paul','Nahuel Molina','Oscar','Richarlison']);
+for (const set of [NO_LEAGUE, NO_CUP]) for (const n of set) if (!PLAYERS.some(p => p.name === n)) throw new Error('Unknown player in honours list: ' + n);
+for (const p of PLAYERS) { if (!NO_LEAGUE.has(p.name)) p.hon.add('L'); if (!NO_CUP.has(p.name)) p.hon.add('C'); }
+
 /* ====================== NAME MATCHING ====================== */
 export function norm(s) {
   return String(s).toLowerCase().replace(/ø/g, 'o').replace(/æ/g, 'ae').replace(/ß/g, 'ss').replace(/ı/g, 'i').replace(/ł/g, 'l').replace(/đ/g, 'd')
@@ -524,7 +532,7 @@ export function fits(id, p) {
   const c = cardCat(id), k = cardKey(id);
   if (c === 'in') return p.countries.has(k);
   if (c === 'nat') return p.nat === k;
-  if ('KWEA'.includes(k)) return p.hon.has(k);
+  if (isSpecial(k)) return p.hon.has(k);
   return p.pos.has(k);
 }
 export function whyNot(id, p) {
@@ -535,6 +543,8 @@ export function whyNot(id, p) {
   if (k === 'W') return `never won the World Cup`;
   if (k === 'E') return `never won the Euros`;
   if (k === 'A') return `never won the Copa América`;
+  if (k === 'L') return `never won a top-flight league title`;
+  if (k === 'C') return `never won a national cup`;
   return `isn't a ${POSITIONS[k].toLowerCase()}`;
 }
 export const solutions = table => PLAYERS.filter(p => ['in', 'pos', 'nat'].every(c => fits(table[c], p)));
