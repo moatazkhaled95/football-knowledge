@@ -11,7 +11,7 @@ if (!process.argv[2]) {
   server = spawn(process.execPath, ['node_modules/http-server/bin/http-server', '../docs', '-p', '8765', '-c-1', '-s'], { stdio: 'ignore' });
   await sleep(1200);
 }
-const browser = await puppeteer.launch({ executablePath: 'C:/Program Files/Google/Chrome/Application/chrome.exe', headless: true, args: ['--no-sandbox'] });
+const browser = await puppeteer.launch({ executablePath: 'C:/Program Files/Google/Chrome/Application/chrome.exe', headless: true, args: ['--no-sandbox', '--disable-features=WebRtcHideLocalIpsWithMdns'] });
 const errors = [];
 async function newPage(label, mobile) {
   const ctx = await browser.createBrowserContext();
@@ -51,6 +51,16 @@ try {
   await waitText(host, '#lobbyCount', "t.includes('3/8')");
   step('3 players in lobby');
 
+  // everyone picks a seat; ready is locked until you sit
+  if (!(await a.$eval('#readyBtn', e => e.disabled))) throw new Error('ready allowed without a seat');
+  for (const [p, seat] of [[host, 0], [a, 3], [b, 5]]) {
+    await p.waitForSelector(`[data-sit="${seat}"]`, { timeout: 15000 });
+    await p.click(`[data-sit="${seat}"]`);
+    await p.waitForFunction(s => !document.querySelector(`[data-sit="${s}"]`), { timeout: 15000 }, seat);
+  }
+  await waitText(b, '#lobbyRing', "t.includes('Hosty') && t.includes('Anna') && t.includes('Ben')");
+  step('everyone sat down; Ben sees all three names round the table');
+  await a.waitForFunction(() => !document.querySelector('#readyBtn').disabled, { timeout: 15000 });
   await a.click('#readyBtn'); await b.click('#readyBtn');
   await host.waitForFunction(() => !document.querySelector('#startBtn').disabled, { timeout: 15000 });
   await host.click('[data-secs="90"]');
@@ -74,24 +84,28 @@ try {
   if (handA.length !== 7) throw new Error('hand size ' + handA.length);
   step('Anna sees exactly her own 7 cards');
 
-  async function answer(page, name) {
-    await page.waitForFunction(() => !document.querySelector('#answerInput').disabled, { timeout: 15000 });
-    await page.type('#answerInput', name);
-    await page.click('#answerBtn');
-    await page.waitForFunction(() => document.querySelector('#feedback').textContent.length > 0, { timeout: 15000 });
-    return page.$eval('#feedback', e => e.textContent);
+  // the host ticks ✓ / ✗ beside the answering player's name
+  async function verdict(pid, v) {
+    const sel = `.jb[data-judge="${v}"][data-pid="${pid}"]`;
+    await host.waitForSelector(sel, { timeout: 15000 });
+    await host.click(sel);
   }
+  const ids = Object.fromEntries(st.players.map(p => [p.name, p.id]));
+  // guests never get judge buttons
+  if (await a.$('.jb') || await b.$('.jb')) throw new Error('guest sees judge buttons');
+  // power info popup
+  await a.click('.pslot .ibtn');
+  await a.waitForSelector('#info[open]', { timeout: 5000 });
+  const infoText = await a.$eval('#infoBody', e => e.textContent);
+  if (!infoText.includes('Intercept')) throw new Error('power info missing');
+  await a.click('#info button[value=close]');
+  step('power-card ⓘ opens the explanation');
+  await host.screenshot({ path: 'shot-host-kickoff.png' });
 
-  // opening: Ben tries an unknown name, then Anna answers correctly
-  console.log('  Ben (unknown name):', await answer(b, 'Zzyzx Notaplayer'));
-  const sol = G.solutions(st.table).find(f => !st.used.includes(f.id));
-  console.log('  Anna (opening):', await answer(a, sol.name));
+  // kick-off: Anna said it first out loud, host ticks her
+  await verdict(ids.Anna, 'right');
   await waitText(b, '#banner', "t.includes('Anna')");
-  step('Anna won kick-off; Ben sees it is Anna’s turn');
-
-  // not-your-turn protection
-  const benDisabled = await b.$eval('#answerInput', e => e.disabled);
-  if (!benDisabled) throw new Error('Ben can answer out of turn');
+  step('host ticked ✓ for Anna at kick-off; Ben sees it is Anna’s turn');
 
   let turns = 0, didWrong = false, didRefresh = false, didHostReload = false, didIntercept = false, didRef = false;
   while (turns < 90) {
@@ -149,21 +163,20 @@ try {
     await page.click(`#hand [data-card="${pick}"]`);
     await page.waitForSelector(`.slot.target[data-slot="${G.cardCat(pick)}"]`, { timeout: 5000 });
     await page.click(`.slot.target[data-slot="${G.cardCat(pick)}"]`);
-    await page.waitForFunction(() => !document.querySelector('#answerInput').disabled, { timeout: 15000 });
+    for (let i = 0; i < 50 && (await hostState()).phase !== 'answer'; i++) await sleep(200);
+    if (turns === 2) { await host.screenshot({ path: 'shot-host-judge.png' }); await a.screenshot({ path: 'shot-mobile-game.png', fullPage: true }); }
     const before = cur.hand.length - 1;
     if (!didWrong && cur.name === 'Ben') {
-      const t = (await hostState()).table;
-      const wrong = G.PLAYERS.find(x => !G.solutions(t).includes(x));
-      const fb = await answer(page, wrong.name);
-      console.log(`  Ben (wrong on purpose): ${fb}`);
+      await verdict(cur.id, 'wrong');
+      console.log('  Ben ✗ wrong');
       await sleep(500);
       const after = (await hostState()).players.find(p => p.name === 'Ben').hand.length;
       if (after !== before + 2) throw new Error(`penalty not applied: ${before} -> ${after}`);
       step('wrong answer → Ben drew 2');
       didWrong = true;
     } else if (f) {
-      const fb = await answer(page, f.name);
-      console.log(`  ${cur.name} played ${G.cardName(pick)} → ${f.name}: ${fb}`);
+      await verdict(cur.id, 'right');
+      console.log(`  ${cur.name} played ${G.cardName(pick)}, said ${f.name} → ✓`);
     } else {
       await page.click('#giveUp');
       console.log(`  ${cur.name} passed`);

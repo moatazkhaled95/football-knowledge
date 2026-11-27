@@ -1399,7 +1399,7 @@ export function newGame(code, hostName) {
 function addPlayer(st, name) {
   let nm = cleanName(name), n = 2;
   while (st.players.some(p => p.name.toLowerCase() === nm.toLowerCase())) nm = cleanName(name).slice(0, 13) + ' ' + n++;
-  const p = { id: rid(8), token: rid(24), name: nm, hand: [], ready: false, online: true };
+  const p = { id: rid(8), token: rid(24), name: nm, hand: [], ready: false, online: true, seat: null };
   st.players.push(p);
   return p;
 }
@@ -1413,7 +1413,21 @@ const idx = (st, p) => st.players.findIndex(x => x.id === p.id);
 function emit(st, ev) { st.seq++; st.event = { seq: st.seq, ...ev }; }
 function log(st, entry) { st.history.unshift({ at: Date.now(), ...entry }); if (st.history.length > 80) st.history.length = 80; }
 
-export function setReady(st, p, ready) { if (st.phase !== 'lobby') fail('The game has started.'); p.ready = !!ready; }
+export const SEATS = 8;
+export function setReady(st, p, ready) {
+  if (st.phase !== 'lobby') fail('The game has started.');
+  if (ready && p.seat == null) fail('Pick a seat at the table first.');
+  p.ready = !!ready;
+}
+// pick (or move to) a seat around the table; only in the lobby
+export function sit(st, p, seat) {
+  if (st.phase !== 'lobby') fail('Seats are fixed once the game starts.');
+  seat = +seat;
+  if (!Number.isInteger(seat) || seat < 0 || seat >= SEATS) fail('That seat doesn’t exist.');
+  const taken = st.players.find(x => x.seat === seat);
+  if (taken && taken.id !== p.id) fail(`${taken.name} is sitting there.`);
+  p.seat = seat;
+}
 export function setSettings(st, p, s) {
   if (p.id !== st.hostId) fail('Only the host can change settings.');
   if (st.phase !== 'lobby') fail('Settings are locked once the game starts.');
@@ -1449,11 +1463,14 @@ export function start(st, p, now = Date.now()) {
   if (st.players.length < 2) fail('You need at least 2 players.');
   const waiting = st.players.filter(x => !x.ready && x.id !== st.hostId);
   if (waiting.length) fail(`Waiting for ${waiting.map(x => x.name).join(', ')} to be ready.`);
-  st.deck = buildDeck(); st.discard = []; st.used = []; st.history = []; st.table = null; st.winnerId = null; st.openTries = 0;
+  const standing = st.players.filter(x => x.seat == null);
+  if (standing.length) fail(`${standing.map(x => x.name).join(', ')} still need${standing.length === 1 ? 's' : ''} to pick a seat.`);
+  st.players.sort((a, b) => a.seat - b.seat); // turns go round the table in seat order
+  st.deck = buildDeck(); st.discard = []; st.used = []; st.history = []; st.table = null; st.winnerId = null; st.openTries = 0; st.power = null;
   for (const x of st.players) { x.hand = []; draw(st, x, HAND_SIZE); }
   dealTable(st);
   st.phase = 'opening'; st.deadline = now + OPENING_MS; st.startedAt = now;
-  emit(st, { kind: 'opening', text: 'Cards are face up! First to name a footballer who fits all three starts.' });
+  emit(st, { kind: 'opening', text: 'Cards are face up! First to say a footballer who fits all three starts.' });
 }
 
 function nextTurn(st, now, fromIndex = st.cur) {
@@ -1482,7 +1499,7 @@ function playPower(st, p, cardId, now) {
   if (k === 'I') {
     if (st.phase !== 'play' && st.phase !== 'answer') fail('You can only intercept during someone else’s turn.');
     if (cur.id === p.id) fail('You can’t intercept your own turn.');
-    p.hand.splice(i, 1); st.discard.push(cardId);
+    p.hand.splice(i, 1); st.discard.push(cardId); st.power = { card: cardId, pid: p.id };
     log(st, { kind: 'intercept', pid: p.id, name: p.name, target: cur.name, table: { ...st.table } });
     emit(st, { kind: 'intercept', pid: p.id, text: `${p.name} intercepted ${cur.name} and plays instead!`, bad: true });
     st.cur = idx(st, p); st.phase = 'play'; st.deadline = now + st.settings.turnSecs * 1000;
@@ -1492,7 +1509,7 @@ function playPower(st, p, cardId, now) {
   if (cur.id !== p.id) fail('It’s not your turn.');
   const n = k === 'Y' ? 2 : 3;
   const target = st.players[(st.cur + 1) % st.players.length];
-  p.hand.splice(i, 1); st.discard.push(cardId);
+  p.hand.splice(i, 1); st.discard.push(cardId); st.power = { card: cardId, pid: p.id, target: target.id };
   const got = draw(st, target, n);
   log(st, { kind: k === 'Y' ? 'yellow' : 'red', pid: p.id, name: p.name, target: target.name, draw: got, table: { ...st.table } });
   if (got < n) { endFewest(st); return; }
@@ -1551,6 +1568,35 @@ export function answer(st, p, name, now = Date.now()) {
   return { changed: true, kind: 'good', msg: `${f.name} is correct${r.fuzzy ? ` (we read your answer as ${f.name})` : ''}.` };
 }
 
+// The room creator listens to the answer (said out loud) and rules on it.
+// opening: verdict 'right' for player `pid` → they kick off.
+// answer/judge phase: 'right' | 'wrong' (draw 2) | 'none' (no answer, draw 1) for the current player.
+export function judge(st, p, pid, verdict, now = Date.now()) {
+  if (p.id !== st.hostId) fail('Only the room creator can judge answers.');
+  const target = st.players.find(x => x.id === pid);
+  if (!target) fail('Player not found.');
+  if (st.phase === 'opening') {
+    if (verdict !== 'right') fail('At kick-off, tick ✓ for the first player with a right answer.');
+    log(st, { kind: 'opening', pid: target.id, name: target.name, table: { ...st.table } });
+    emit(st, { kind: 'correct', pid: target.id, text: `${target.name} got it right and kicks off!` });
+    st.cur = idx(st, target); st.phase = 'play'; st.deadline = now + st.settings.turnSecs * 1000;
+    return;
+  }
+  if (st.phase !== 'answer' && st.phase !== 'judge') fail(st.phase === 'play' ? `${st.players[st.cur].name} hasn’t played a card yet.` : 'There’s nothing to judge right now.');
+  if (st.players[st.cur].id !== target.id) fail(`It’s ${st.players[st.cur].name}’s turn, not ${target.name}’s.`);
+  if (verdict === 'wrong') return penalty(st, target, 2, 'wrong', `Wrong answer from ${target.name}.`, now);
+  if (verdict === 'none') return penalty(st, target, 1, 'timeout', `No answer from ${target.name}.`, now);
+  if (verdict !== 'right') fail('Unknown verdict.');
+  log(st, { kind: 'correct', pid: target.id, name: target.name, table: { ...st.table } });
+  if (target.hand.length === 0) {
+    st.phase = 'over'; st.winnerId = target.id; st.deadline = null;
+    emit(st, { kind: 'win', pid: target.id, text: `${target.name} got it right with their last card and wins!` });
+    return;
+  }
+  emit(st, { kind: 'correct', pid: target.id, text: `${target.name} ✓ right answer` });
+  nextTurn(st, now, idx(st, target));
+}
+
 export function giveUp(st, p, now = Date.now()) {
   if (!['play', 'answer'].includes(st.phase) || st.players[st.cur].id !== p.id) fail('It’s not your turn.');
   penalty(st, p, 1, 'pass', `${p.name} couldn’t find a footballer.`, now);
@@ -1570,9 +1616,16 @@ export function tick(st, now = Date.now()) {
     }
     return true;
   }
-  if (st.phase === 'play' || st.phase === 'answer') {
+  if (st.phase === 'play') {
     const p = st.players[st.cur];
     penalty(st, p, 1, 'timeout', `Time’s up for ${p.name}.`, now);
+    return true;
+  }
+  if (st.phase === 'answer') {
+    // they played a card; the room creator now decides: right, wrong or no answer
+    const p = st.players[st.cur];
+    st.phase = 'judge'; st.deadline = null;
+    emit(st, { kind: 'judge', pid: p.id, text: `Time’s up for ${p.name}. Waiting for the verdict.` });
     return true;
   }
   return false;
@@ -1595,7 +1648,7 @@ export function leave(st, p, now = Date.now()) {
 export function rematch(st, p) {
   if (st.phase !== 'over') fail('The game isn’t over yet.');
   if (p.id !== st.hostId) fail('Only the host can start a new game.');
-  st.phase = 'lobby'; st.table = null; st.deck = []; st.discard = []; st.used = []; st.deadline = null; st.winnerId = null;
+  st.phase = 'lobby'; st.table = null; st.deck = []; st.discard = []; st.used = []; st.deadline = null; st.winnerId = null; st.power = null;
   for (const x of st.players) { x.hand = []; x.ready = x.id === st.hostId; }
   emit(st, { kind: 'lobby', text: 'Back in the lobby for a rematch.' });
 }
@@ -1605,9 +1658,9 @@ export function viewFor(st, pid, now = Date.now()) {
   const me = st.players.find(p => p.id === pid);
   return {
     code: st.code, phase: st.phase, hostId: st.hostId, settings: st.settings, you: pid,
-    players: st.players.map(p => ({ id: p.id, name: p.name, count: p.hand.length, ready: p.ready, online: p.online })),
+    players: st.players.map((p, i) => ({ id: p.id, name: p.name, count: p.hand.length, ready: p.ready, online: p.online, seat: p.seat ?? (st.phase === 'lobby' ? null : i) })),
     cur: st.players[st.cur] ? st.players[st.cur].id : null,
-    table: st.table, deckCount: st.deck.length, usedCount: st.used.length,
+    table: st.table, power: st.power || null, deckCount: st.deck.length, usedCount: st.used.length,
     history: st.history.slice(0, 40), event: st.event, winnerId: st.winnerId,
     remainingMs: st.deadline ? Math.max(0, st.deadline - now) : null,
     totalMs: st.phase === 'opening' ? OPENING_MS : st.settings.turnSecs * 1000,

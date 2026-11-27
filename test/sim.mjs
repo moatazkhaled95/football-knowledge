@@ -22,16 +22,29 @@ let games = 0, turnsTotal = 0, stats = { correct: 0, wrong: 0, timeout: 0, pass:
 for (let g = 0; g < 300; g++) {
   const nPlayers = 2 + (g % 7);
   const { st, player: host } = G.newGame(G.roomCode(), 'Host');
-  for (let i = 1; i < nPlayers; i++) { const p = G.join(st, 'P' + i); G.setReady(st, p, true); }
+  for (let i = 1; i < nPlayers; i++) { const p = G.join(st, 'P' + i); expectFail(() => G.setReady(st, p, true)); }
+  expectFail(() => G.start(st, host, 0)); // nobody seated / ready
+  // everyone picks a random free seat; turn order must follow seats
+  const free = [0, 1, 2, 3, 4, 5, 6, 7].sort(() => Math.random() - .5);
+  for (const p of st.players) G.sit(st, p, free.pop());
+  expectFail(() => G.sit(st, st.players[1], st.players[0].seat)); // taken
+  G.sit(st, st.players[0], st.players[0].seat); // same seat is fine
+  for (const p of st.players) if (p.id !== host.id) G.setReady(st, p, true);
   G.start(st, host, 0);
+  expectFail(() => G.sit(st, host, free[0] ?? 0));
+  for (let i = 1; i < st.players.length; i++) if (st.players[i].seat <= st.players[i - 1].seat) throw new Error('not in seat order');
   check(st, 'start');
   if (st.players.some(p => p.hand.length !== 7)) throw new Error('bad deal');
   let now = 0;
   // opening: someone answers
   const sol = G.solutions(st.table)[0];
   if (!sol) throw new Error('opening table unsolvable');
-  let r = G.answer(st, st.players[1], 'definitely not a player', now); if (r.changed) throw new Error('unknown changed state');
-  r = G.answer(st, st.players[1], sol.name, now); if (!r.changed || st.phase !== 'play') throw new Error('opening failed');
+  const guest = st.players.find(x => x.id !== host.id);
+  expectFail(() => G.judge(st, guest, guest.id, 'right', now)); // only the host judges
+  expectFail(() => G.judge(st, host, guest.id, 'wrong', now)); // kick-off is ✓ only
+  G.judge(st, host, guest.id, 'right', now);
+  if (st.phase !== 'play' || st.players[st.cur].id !== guest.id) throw new Error('opening failed');
+  expectFail(() => G.judge(st, host, guest.id, 'right', now)); // no card played yet
   let turns = 0;
   while (st.phase !== 'over' && turns < 3000) {
     turns++; now += 1000;
@@ -58,7 +71,7 @@ for (let g = 0; g < 300; g++) {
       }
       stats[n === 2 ? 'yellow' : 'red']++;
     }
-    else if (roll < 0.05) { now = st.deadline + 1; G.tick(st, now); stats.timeout++; }
+    else if (roll < 0.05) { now = st.deadline + 1; G.tick(st, now); stats.timeout++; if (st.phase === 'judge') throw new Error('play-phase timeout should not wait for verdict'); }
     else if (roll < 0.08) { G.giveUp(st, p, now); stats.pass++; }
     else {
       const { c, f } = bestCard(st, p);
@@ -67,11 +80,23 @@ for (let g = 0; g < 300; g++) {
       // wrong-play attempts must be rejected
       try { G.play(st, p, p.hand[0] || c, now); throw new Error('double play allowed'); } catch (e) { if (!(e instanceof G.GameError)) throw e; }
       const other = st.players.find(x => x.id !== p.id);
-      try { G.answer(st, other, 'Messi', now); throw new Error('out-of-turn answer allowed'); } catch (e) { if (!(e instanceof G.GameError)) throw e; }
-      if (f && Math.random() < 0.8) { G.answer(st, p, f.name, now); stats.correct++; }
+      const hostP = st.players.find(x => x.id === st.hostId);
+      expectFail(() => G.judge(st, hostP, other.id, 'right', now)); // not their turn
+      if (other.id !== st.hostId) expectFail(() => G.judge(st, other, p.id, 'right', now)); // not the host
+      if (Math.random() < 0.2) {
+        // timer runs out after the card: waits for the verdict
+        now = st.deadline + 1; G.tick(st, now);
+        if (st.phase !== 'judge') throw new Error('expected judge phase');
+        if (G.tick(st, now + 999999)) throw new Error('judge phase timed out');
+        const before = p.hand.length, v = ['right', 'wrong', 'none'][Math.floor(Math.random() * 3)];
+        G.judge(st, hostP, p.id, v, now);
+        if (st.phase !== 'over' && v !== 'right' && p.hand.length !== before + (v === 'wrong' ? 2 : 1)) throw new Error('verdict draw wrong');
+        stats[v === 'right' ? 'correct' : v === 'wrong' ? 'wrong' : 'timeout']++;
+      } else if (f && Math.random() < 0.8) { G.judge(st, hostP, p.id, 'right', now); stats.correct++; }
       else {
-        const wrong = G.PLAYERS.find(x => !G.solutions(st.table).includes(x));
-        G.answer(st, p, wrong.name, now); stats.wrong++;
+        const before = p.hand.length;
+        G.judge(st, hostP, p.id, 'wrong', now); stats.wrong++;
+        if (st.phase !== 'over' && p.hand.length !== before + 2) throw new Error('wrong draw');
       }
     }
     if (g % 10 === 0 && turns === 15 && st.players.length > 2) {
@@ -86,7 +111,7 @@ for (let g = 0; g < 300; g++) {
   const w = st.players.find(p => p.id === st.winnerId);
   if (!w || w.hand.length > Math.min(...st.players.map(p => p.hand.length))) throw new Error('bad winner');
   G.rematch(st, st.players.find(p => p.id === st.hostId));
-  if (st.phase !== 'lobby') throw new Error('rematch failed');
+  if (st.phase !== 'lobby' || st.players.some(p => p.seat == null)) throw new Error('rematch failed');
   games++; turnsTotal += turns;
 }
 console.log(`OK: ${games} games, avg ${Math.round(turnsTotal / games)} turns`, stats);
