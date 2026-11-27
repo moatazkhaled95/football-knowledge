@@ -29,7 +29,7 @@ export const NATS = {
   BUL:'Bulgarian', CIV:'Ivorian', NOR:'Norwegian', ALG:'Algerian', BIH:'Bosnian', TOG:'Togolese', SEN:'Senegalese', SCO:'Scottish',
   CZE:'Czech', GAB:'Gabonese', GHA:'Ghanaian', UKR:'Ukrainian', USA:'American', CAN:'Canadian', AUT:'Austrian', POL:'Polish',
   SVN:'Slovenian', TUR:'Turkish', DEN:'Danish', CHI:'Chilean', LBR:'Liberian', GEO:'Georgian', CRC:'Costa Rican', NGA:'Nigerian',
-  SVK:'Slovak', MLI:'Malian', SUI:'Swiss', CMR:'Cameroonian',
+  SVK:'Slovak', MLI:'Malian', SUI:'Swiss', CMR:'Cameroonian', IRN:'Iranian', AUS:'Australian', RUS:'Russian', IRL:'Irish', ISL:'Icelandic',
 };
 // [category, key, copies]
 export const DECK = [
@@ -802,7 +802,7 @@ Deco|1977|BCN LON|R
 Nani|1986|LIS MAN ROM IST|R
 Pepe|1983|MAD IST|R
 João Cancelo|1994-05-27|LIS MIL TUR MAN MUN BCN|
-Diogo Jota|1996-12-04|LIV|
+Diogo Jota|1996-12-04|LIV|R
 Kieran Trippier|1990-09-19|LON MAD|
 Steve McManaman|1972|LIV MAD MAN|R
 Dani Olmo|1998-05-07|BCN|
@@ -888,7 +888,7 @@ Lucas Moura|1992-08-13|PAR LON|
 Oscar|1991-09-09|LON|
 Ramires|1987|LON LIS|R
 David Luiz|1987-04-22|LON PAR LIS|
-Fernandinho|1985-05-04|MAN|
+Fernandinho|1985-05-04|MAN|R
 Douglas Costa|1990-09-14|MUN TUR|
 Alex Sandro|1991-01-26|TUR|
 Antony|2000-02-24|MAN|
@@ -910,6 +910,351 @@ for (const p of PLAYERS) {
   for (const c of p.cities) if (!CITIES[c]) throw new Error(`Unknown city ${c} for ${p.name}`);
 }
 for (const n of bio.keys()) if (!PLAYERS.some(p => p.name === n)) throw new Error('Unknown player in BIO: ' + n);
+
+// More footballers from the 2000–2026 era, with every field given explicitly (no league/cup defaults):
+// name | nationality | positions | countries | honours (W E A K L C) | aliases | date of birth | cities | R = retired
+const MORE = `
+Michael Carrick|ENG|CM DM|EN|LC||1981|LON MAN|R
+Gary Neville|ENG|RB|EN|KLC||1975|MAN|R
+Phil Neville|ENG|LB RB DM|EN|KLC||1977|MAN LIV|R
+Jamie Vardy|ENG|ST|EN IT|LC||1987-01-11||
+Jermain Defoe|ENG|ST|EN|L||1982|LON|R
+Emile Heskey|ENG|ST|EN|C||1978|LIV|R
+Robbie Fowler|ENG|ST|EN|C||1975|LIV MAN|R
+Ledley King|ENG|CB|EN|K||1980|LON|R
+Joe Hart|ENG|GK|EN IT|LC||1987|MAN TUR|R
+Gareth Barry|ENG|CM DM|EN|LC||1981|MAN LIV|R
+James Milner|ENG|CM RB LW|EN|LC||1986-01-04|MAN LIV|
+Theo Walcott|ENG|RW|EN|C||1989|LON LIV|R
+Aaron Lennon|ENG|RW|EN TR|||1987|LON LIV|R
+Danny Welbeck|ENG|ST|EN|LC||1990-11-26|MAN LON|
+Chris Smalling|ENG|CB|EN IT SA|LC||1989-11-22|LON MAN ROM|
+Harry Maguire|ENG|CB|EN|KC||1993-03-05|MAN|
+Luke Shaw|ENG|LB|EN|||1995-07-12|MAN|
+Jordan Pickford|ENG|GK|EN|||1994-03-07|LIV|
+John Stones|ENG|CB|EN|LC||1994-05-28|LIV MAN|
+Jesse Lingard|ENG|AM|EN|C||1992-12-15|MAN LON|
+Ross Barkley|ENG|AM|EN FR|C||1993-12-05|LIV LON|
+Dele Alli|ENG|AM|EN IT TR|||1996-04-11|LON LIV IST|
+Eric Dier|ENG|CB DM|EN DE FR PT|L||1994-01-15|LON MUN LIS|
+Ollie Watkins|ENG|ST|EN|||1995-12-30||
+Jack Wilshere|ENG|CM|EN|C||1992|LON|R
+Alex Oxlade-Chamberlain|ENG|CM RW|EN TR|LC|ox|1993-08-15|LON LIV IST|
+Adam Lallana|ENG|AM|EN|L||1988|LIV|R
+Daniel Sturridge|ENG|ST|EN TR|LC||1989|MAN LON LIV|R
+Andy Carroll|ENG|ST|EN FR|||1989-01-06|LIV LON|
+Glen Johnson|ENG|RB|EN|LC||1984|LON LIV|R
+Wes Brown|ENG|CB RB|EN|LC||1979|MAN|R
+Nicky Butt|ENG|CM|EN|LC||1975|MAN|R
+Gary Cahill|ENG|CB|EN|KLC||1985|LON|R
+Leighton Baines|ENG|LB|EN|||1984|LIV|R
+David Albelda|ESP|DM|ES|KLC||1977||R
+Joaquín|ESP|RW|ES IT|C|joaquin sanchez|1981||R
+Marcos Senna|ESP|DM|ES US|E||1976||R
+Carlos Marchena|ESP|CB DM|ES PT|WELC||1979||R
+Joan Capdevila|ESP|LB|ES PT|WEC||1978|BCN|R
+Víctor Valdés|ESP|GK|EN ES|WELC||1982|BCN MAN|R
+Juanfran|ESP|RB|ES|ELC||1985|MAD BCN|R
+Gabi|ESP|DM|ES|KLC|gabi fernandez|1983|MAD|R
+Saúl Ñíguez|ESP|CM|EN ES|L|saul|1994-11-21|MAD LON|
+Marcos Llorente|ESP|CM RB|ES|L||1995-01-30|MAD|
+Ander Herrera|ESP|CM|EN ES FR|LC||1989|MAN PAR|
+Dani Parejo|ESP|CM|EN ES|C||1989|MAD LON|
+Iago Aspas|ESP|ST|EN ES|||1987|LIV|
+Nacho Fernández|ESP|CB|ES SA|ELC|nacho|1990|MAD|
+Lucas Vázquez|ESP|RW RB|ES DE|LC||1991|MAD BCN|
+Mikel Oyarzabal|ESP|ST|ES|EKC||1997-04-21||
+Nico Williams|ESP|LW|ES|EC||2002-07-12||
+Unai Simón|ESP|GK|ES|EC||1997-06-11||
+Fabián Ruiz|ESP|CM|ES IT FR|ELC||1996-04-03|PAR|
+Mikel Merino|ESP|CM|EN ES DE|EC||1996-06-22|LON|
+Ferran Torres|ESP|RW ST|EN ES|LC||2000-02-29|MAN BCN|
+Dani Ceballos|ESP|CM|EN ES|LC||1996-08-07|MAD LON|
+Aymeric Laporte|ESP|CB|EN ES SA|ELC||1994-05-27|MAN|
+Marc Cucurella|ESP|LB|EN ES|E||1998-07-22|LON MAD|
+Gavi|ESP|CM|ES|LC||2004-08-05|BCN|
+Ansu Fati|ESP|LW|EN ES FR|LC||2002-10-31|BCN|
+Kepa Arrizabalaga|ESP|GK|EN ES|L|kepa|1994-10-03|LON MAD|
+Raúl García|ESP|AM ST|ES|LC||1986|MAD|R
+Andrea Barzagli|ITA|CB|IT DE|WLC||1981|TUR|R
+Mauro Camoranesi|ITA|RW|IT DE|WLC||1976|TUR|R
+Alberto Gilardino|ITA|ST|IT|W||1982|MIL|R
+Antonio Di Natale|ITA|ST|IT|||1977||R
+Antonio Cassano|ITA|ST|ES IT|L||1982|ROM MAD MIL|R
+Leonardo Spinazzola|ITA|LB|IT|EL||1993-03-25|ROM TUR|
+Lorenzo Pellegrini|ITA|CM AM|IT|K||1996-06-19|ROM|
+Alessandro Bastoni|ITA|CB|IT|ELC||1999-04-13|MIL|
+Federico Dimarco|ITA|LB|IT|ELC||1997-11-10|MIL|
+Giacomo Raspadori|ITA|ST|ES IT|EL||2000-02-18|MAD|
+Davide Frattesi|ITA|CM|IT|LC||1999-09-22|MIL|
+Matteo Darmian|ITA|RB|EN IT|LC||1989-12-02|MAN TUR MIL|
+Moise Kean|ITA|ST|EN IT FR|LC||2000-02-28|TUR PAR LIV|
+Stephan El Shaarawy|ITA|LW|IT FR|||1992-10-27|MIL ROM|
+Sebastian Giovinco|ITA|AM ST|IT SA|L||1987|TUR|R
+Salvatore Sirigu|ITA|GK|ES IT FR|EL||1987|PAR TUR|
+Alessio Romagnoli|ITA|CB|IT|K||1995-01-12|ROM MIL|
+Francesco Acerbi|ITA|CB|IT|ELC||1988|MIL ROM|
+Manuel Locatelli|ITA|CM|IT|EKC||1998-01-08|MIL TUR|
+Bernd Leno|GER|GK|EN DE|||1992-03-04|LON|
+Torsten Frings|GER|DM|DE|C||1976||R
+Sami Khedira|GER|CM|ES IT DE|WLC||1987|MAD TUR|R
+Mario Gómez|GER|ST|IT DE TR|LC||1985|MUN IST|R
+Benedikt Höwedes|GER|CB|IT DE|WLC||1988|TUR|R
+Christoph Kramer|GER|DM|DE|W||1991-02-19||
+Julian Draxler|GER|AM LW|DE FR PT|WLC||1993-09-20|PAR LIS|
+Matthias Ginter|GER|CB|DE|WC||1994-01-19||
+Niklas Süle|GER|CB|DE|LC||1995-09-03|MUN|
+Jonathan Tah|GER|CB|DE|LC||1996-02-11|MUN|
+Robin Gosens|GER|LB|IT DE|C||1994-07-05|MIL|
+Oliver Bierhoff|GER|ST|IT FR DE|EL||1968|MIL|R
+Christoph Metzelder|GER|CB|ES DE|LC||1980|MAD|R
+Florent Malouda|FRA|LW|EN FR TR|LC||1980|LON|R
+Sylvain Wiltord|FRA|ST RW|EN FR|ELC||1974|LON|R
+Djibril Cissé|FRA|ST|EN IT FR|LC||1981|LIV ROM|R
+Louis Saha|FRA|ST|EN IT FR|LC||1978|MAN LIV LON ROM|R
+Mikaël Silvestre|FRA|CB LB|EN IT FR DE US|LC||1977|MAN MIL LON|R
+William Gallas|FRA|CB|EN FR|LC||1977|LON|R
+Willy Sagnol|FRA|RB|DE FR|LC||1977|MUN|R
+Bixente Lizarazu|FRA|LB|ES DE FR|WELC||1969|MUN|R
+Lassana Diarra|FRA|DM|EN ES FR|LC||1985|LON MAD PAR|R
+Yoann Gourcuff|FRA|AM|IT FR|L||1986|MIL|R
+Hatem Ben Arfa|FRA|RW|EN ES FR|LC||1987|PAR|R
+Mamadou Sakho|FRA|CB|EN FR|LC||1990|PAR LIV LON|
+Moussa Sissoko|FRA|CM|EN FR|C||1989-08-16|LON|
+Kurt Zouma|FRA|CB|EN FR SA|LC||1994-10-27|LON|
+Presnel Kimpembe|FRA|CB|FR|WLC||1995-08-13|PAR|
+Benjamin Mendy|FRA|LB|EN FR|WLC||1994-07-17|MAN|
+Samuel Umtiti|FRA|CB|ES IT FR|WLC||1993|BCN|R
+Corentin Tolisso|FRA|CM|DE FR|WLC||1994-08-03|MUN|
+Steven N'Zonzi|FRA|DM|EN ES IT FR TR|W||1988|ROM IST|
+Nabil Fekir|FRA|AM|ES FR|WC||1993-07-18||
+Florian Thauvin|FRA|RW|EN IT FR|W||1993-01-26||
+Alphonse Areola|FRA|GK|EN ES FR|WLC||1993|PAR LON MAD|
+Steve Mandanda|FRA|GK|EN FR|WKL||1985|LON|
+Adil Rami|FRA|CB|ES IT FR|WLC||1985|MIL|R
+Djibril Sidibé|FRA|RB|EN FR|WL||1992|LIV|
+Ferland Mendy|FRA|LB|ES FR|LC||1995-06-08|MAD|
+Ibrahima Konaté|FRA|CB|EN DE|LC||1999-05-25|LIV|
+Randal Kolo Muani|FRA|ST|EN IT DE FR|LC||1998-12-05|PAR TUR LON|
+Warren Zaïre-Emery|FRA|CM|FR|LC||2006-03-08|PAR|
+Bradley Barcola|FRA|LW|FR|LC||2002-09-02|PAR|
+Désiré Doué|FRA|AM|FR|LC||2005-06-03|PAR|
+Lucas Digne|FRA|LB|EN ES IT FR|LC||1993|PAR ROM BCN LIV|
+Yohan Cabaye|FRA|CM|EN FR|LC||1986|PAR LON|R
+Jérémy Ménez|FRA|RW|IT FR|L||1987|ROM PAR MIL|R
+Kevin Gameiro|FRA|ST|ES FR|L||1987|MAD PAR|
+André-Pierre Gignac|FRA|ST|FR|||1985||
+Rui Costa|POR|AM|IT PT|LC||1972|MIL LIS|R
+Ricardo Quaresma|POR|RW|EN ES IT PT TR|EL|quaresma|1983|BCN MIL LON IST LIS|R
+Simão Sabrosa|POR|LW|ES PT|LC|simao|1979|BCN LIS MAD|R
+Tiago Mendes|POR|CM|EN ES IT FR PT|L||1981|LON TUR MAD LIS|R
+João Moutinho|POR|CM|EN FR PT|ELC||1986|LIS|
+Rui Patrício|POR|GK|EN IT PT|EC||1988|LIS ROM|
+Raphaël Guerreiro|POR|LB|DE FR|ELC||1993-12-22|MUN|
+William Carvalho|POR|DM|ES PT|EC||1992|LIS|
+Renato Sanches|POR|CM|EN IT DE FR PT|EL||1997-08-18|MUN PAR ROM LIS|
+Danilo Pereira|POR|DM CB|FR PT|EL||1991|PAR|
+José Fonte|POR|CB|EN FR PT|EL||1983|LON|
+Éder|POR|ST|EN FR PT|E||1987||
+Gonçalo Ramos|POR|ST|FR PT|LC||2001-06-20|PAR LIS|
+Nuno Mendes|POR|LB|FR PT|LC||2002-06-19|PAR LIS|
+João Neves|POR|CM|FR PT|LC||2004-09-27|PAR LIS|
+Pedro Neto|POR|RW|EN IT PT|||2000-03-09|LON ROM|
+Diogo Dalot|POR|RB|EN IT PT|LC||1999-03-18|MAN MIL|
+Nélson Semedo|POR|RB|EN ES PT TR|L||1993|BCN LIS IST|
+Paulo Ferreira|POR|RB|EN PT|LC||1979|LON|R
+Juninho Pernambucano|BRA|CM AM|FR US|LC|juninho|1975||R
+Emerson|BRA|DM|ES IT DE|AL||1976|ROM TUR MAD MIL|R
+Edmílson|BRA|CB DM|ES FR|WL||1976|BCN|R
+Juliano Belletti|BRA|RB|EN ES|WLC|belletti|1976|BCN LON|R
+Silvinho|BRA|LB|EN ES|L||1974|LON BCN MAN|R
+Elano|BRA|CM|EN TR|AL||1981|MAN IST|R
+Júlio Baptista|BRA|AM ST|EN ES IT|AL||1981|MAD LON ROM|R
+Luís Fabiano|BRA|ST|ES PT|AC||1980||R
+Diego|BRA|AM|ES IT DE TR|LC|diego ribas|1985|TUR MAD IST|R
+Hulk|BRA|RW ST|PT|LC||1986||
+Paulinho|BRA|CM|EN ES|LC||1988|BCN LON|R
+Lucas Leiva|BRA|DM|EN IT|C||1987|LIV ROM|R
+Fred|BRA|CM|EN TR|LC||1993-03-05|MAN IST|
+Filipe Luís|BRA|LB|EN ES|ALC||1985|MAD LON|R
+Miranda|BRA|CB|ES IT|ALC||1984|MAD MIL|R
+Bruno Guimarães|BRA|CM|EN FR|||1997-11-16||
+Gabriel Magalhães|BRA|CB|EN FR|L||1997-12-19|LON|
+Lucas Paquetá|BRA|AM|EN IT FR|A||1997-08-27|MIL LON|
+Arthur|BRA|CM|EN ES IT|AL|arthur melo|1996-08-12|BCN TUR LIV|
+Allan|BRA|DM|EN IT|AC||1991|LIV|
+Endrick|BRA|ST|ES FR|L||2006-07-21|MAD|
+Rafael da Silva|BRA|RB|EN FR|L||1990|MAN|
+Danilo|BRA|RB CB|EN ES IT PT|KLC||1991-07-15|MAD MAN TUR|
+Alex Telles|BRA|LB|EN ES IT PT TR SA|L||1992|MAN MIL IST|
+Gleison Bremer|BRA|CB|IT|C|bremer|1997-03-18|TUR|
+Javier Saviola|ARG|ST|ES FR PT|L|saviola|1981|BCN MAD LIS|R
+Pablo Aimar|ARG|AM|ES PT|L||1979|LIS|R
+Roberto Ayala|ARG|CB|ES IT|L||1973|MIL|R
+Fernando Gago|ARG|DM|ES IT|L||1986|MAD ROM|R
+Ever Banega|ARG|CM|ES IT SA|C||1988|MIL MAD|
+Ezequiel Garay|ARG|CB|ES PT|LC||1986|MAD LIS|R
+Nicolás Otamendi|ARG|CB|EN ES PT|WALC||1988|MAN LIS|
+Marcos Rojo|ARG|CB LB|EN PT|C||1990|MAN LIS|
+Erik Lamela|ARG|RW|EN ES IT|||1992|ROM LON|
+Giovani Lo Celso|ARG|CM|EN ES FR|WAL||1996-04-09|PAR LON|
+Ángel Correa|ARG|ST RW|ES|WAL||1995-03-09|MAD|
+Papu Gómez|ARG|AM|ES IT|WA|papu|1988||
+Germán Pezzella|ARG|CB|ES IT|WAC||1991||
+Gonzalo Montiel|ARG|RB|EN ES|WA||1997-01-01||
+Nicolás Tagliafico|ARG|LB|FR NL|WAL||1992||
+Marcos Acuña|ARG|LB|ES PT|WAC||1991|LIS|
+Exequiel Palacios|ARG|CM|DE|WALC||1998-10-05||
+Nicolás González|ARG|LW|ES IT DE|A||1998-04-06|TUR MAD|
+Gerónimo Rulli|ARG|GK|ES FR NL|WAC||1992||
+Juan Foyth|ARG|CB RB|EN ES|WA||1998-01-12|LON|
+Maxi Rodríguez|ARG|LW|EN ES|||1981|MAD LIV BCN|R
+Sergio Romero|ARG|GK|EN IT FR NL|LC||1987|MAN|
+Lucas Biglia|ARG|DM|IT TR|C||1986|ROM MIL IST|R
+Rodrigo Palacio|ARG|ST|IT|||1982|MIL|R
+Nigel de Jong|NED|DM|EN IT DE NL TR US|LC||1984|MAN MIL IST|R
+Klaas-Jan Huntelaar|NED|ST|ES IT DE NL|LC||1983|MAD MIL|R
+John Heitinga|NED|CB|EN ES DE NL|LC||1983|MAD LIV LON|R
+Daley Blind|NED|LB CB DM|EN ES DE NL|KLC||1990|MAN MUN|
+Stefan de Vrij|NED|CB|IT NL|LC||1992|ROM MIL|
+Nathan Aké|NED|CB LB|EN|LC||1995-02-18|MAN LON|
+Xavi Simons|NED|AM|EN DE FR NL|LC||2003-04-21|PAR LON|
+Jeremie Frimpong|NED|RB|EN DE|LC||2000-12-10|LIV|
+Tijjani Reijnders|NED|CM|EN IT NL|||1998-07-29|MIL MAN|
+Ibrahim Afellay|NED|LW|EN ES NL|LC||1986|BCN|R
+Ryan Babel|NED|LW|EN ES DE NL TR|L||1986|LIV LON IST|R
+Jasper Cillessen|NED|GK|ES NL|LC||1989|BCN|
+Mousa Dembélé|BEL|CM|EN NL|L||1987|LON|R
+Thorgan Hazard|BEL|LW|DE|C||1993||
+Yannick Carrasco|BEL|LW|ES FR SA|L||1993|MAD|
+Michy Batshuayi|BEL|ST|EN ES DE FR TR|LC||1993|LON IST|
+Jérémy Doku|BEL|LW|EN FR|L||2002-05-27|MAN|
+Thomas Meunier|BEL|RB|DE FR TR|LC||1991|PAR IST|
+Charles De Ketelaere|BEL|AM ST|IT|||2001-03-10|MIL|
+Daniel Van Buyten|BEL|CB|EN DE FR|LC||1978|MUN MAN|R
+Ivica Olić|CRO|ST|DE|LC||1979|MUN|R
+Niko Kranjčar|CRO|AM|EN|C||1984|LON|R
+Vedran Ćorluka|CRO|CB RB|EN|||1986|LON MAN|R
+Marcelo Brozović|CRO|DM|IT SA|LC||1992|MIL|
+Šime Vrsaljko|CRO|RB|ES IT|L||1992|MAD MIL|R
+Diego Lugano|URU|CB|EN ES FR TR|KAL||1980|IST PAR|R
+Martín Cáceres|URU|CB|EN ES IT US|ALC||1987|BCN TUR ROM|
+Álvaro Recoba|URU|AM|IT|L||1976|MIL TUR|R
+Fernando Muslera|URU|GK|IT TR|ALC||1986|ROM IST|
+José María Giménez|URU|CB|ES|L||1995-01-20|MAD|
+Lucas Torreira|URU|DM|EN ES IT TR|LC||1996-02-11|LON MAD IST|
+Manuel Ugarte|URU|DM|EN FR PT|L||2001-04-11|PAR MAN LIS|
+Mostafa Mohamed|EGY|ST|FR TR|L||1997-11-28|IST|
+Mohamed Zidan|EGY|ST|DE|||1981||R
+Amr Zaki|EGY|ST|EN|||1983||R
+Ahmed Elmohamady|EGY|RB|EN|||1987||R
+Ahmed Hegazi|EGY|CB|EN SA|L||1991||
+Romain Saïss|MAR|CB|EN FR TR|K||1990|IST|
+Younès Belhanda|MAR|AM|FR TR|L||1990|IST|
+Sofiane Boufal|MAR|LW|EN ES FR|||1993||
+Salomon Kalou|CIV|LW|EN FR DE NL|LC||1985|LON|R
+Nwankwo Kanu|NGA|ST|EN IT NL|LC|kanu|1976|LON MIL|R
+John Obi Mikel|NGA|DM|EN TR|LC|mikel;obi mikel|1987|LON|R
+Wilfred Ndidi|NGA|DM|EN TR|C||1996-12-16|IST|
+Idrissa Gueye|SEN|DM|EN FR|LC||1989|PAR LIV|
+El Hadji Diouf|SEN|ST|EN|||1981|LIV|R
+Kevin-Prince Boateng|GHA|AM|EN ES IT DE TR|LC||1987|LON MIL BCN IST|R
+Sulley Muntari|GHA|CM|EN IT|LC||1984|MIL|R
+Mohammed Kudus|GHA|AM|EN NL|L||2000-08-02|LON|
+Iñaki Williams|GHA|ST|ES|C||1994-06-15||
+Alex Song|CMR|DM|EN ES|L||1987|LON BCN|R
+André Onana|CMR|GK|EN IT NL TR|LC||1996-04-02|MIL MAN|
+Frédéric Kanouté|MLI|ST|EN ES FR|C||1977|LON|R
+Mahamadou Diarra|MLI|DM|EN ES FR NL|L||1981|MAD LON|R
+Park Ji-sung|KOR|CM RW|EN NL|LC||1981|MAN LON|R
+Kim Min-jae|KOR|CB|IT DE TR|L||1996-11-15|MUN IST|
+Lee Kang-in|KOR|AM|ES FR|LC||2001-02-19|PAR|
+Takumi Minamino|JPN|AM|EN FR|LC||1995-01-16|LIV|
+Takehiro Tomiyasu|JPN|CB RB|EN IT|||1998-11-05|LON|
+Hidetoshi Nakata|JPN|AM|EN IT|LC||1977|ROM|R
+Keisuke Honda|JPN|AM|IT NL|LC||1986|MIL|R
+Mehdi Taremi|IRN|ST|IT PT|LC||1992|MIL|
+Tim Cahill|AUS|AM|EN US|||1979|LIV LON|R
+Harry Kewell|AUS|LW|EN TR|LC||1978|LIV IST|R
+Clint Dempsey|USA|AM|EN US|||1983|LON|R
+Landon Donovan|USA|AM ST|EN DE US|||1982|MUN LIV|R
+Tim Howard|USA|GK|EN US|C||1979|MAN LIV|R
+Weston McKennie|USA|CM|EN IT DE|C||1998-08-28|TUR|
+Jonathan David|CAN|ST|IT FR|LC||2000-01-14|TUR|
+Rafael Márquez|MEX|CB DM|ES IT FR US|KLC||1979|BCN|R
+Hirving Lozano|MEX|RW|IT NL US|L||1995-07-30||
+Andrés Guardado|MEX|LW CM|ES NL|KLC||1986||R
+Raúl Jiménez|MEX|ST|EN ES PT|L||1991|MAD LIS LON|
+Carlos Vela|MEX|RW|EN ES US|||1989|LON|R
+Juan Cuadrado|COL|RW RB|EN IT TR|LC||1988|LON TUR MIL|
+Davinson Sánchez|COL|CB|EN NL TR|L||1996-06-12|LON IST|
+Yerry Mina|COL|CB|EN ES IT|L||1994|BCN LIV|
+Claudio Bravo|CHI|GK|EN ES|AKLC||1983|BCN MAN|R
+Gary Medel|CHI|DM CB|EN ES IT TR|AL||1987|MIL IST|
+Henrik Larsson|SWE|ST|EN ES NL|LC||1971|BCN MAN|R
+Freddie Ljungberg|SWE|LW|EN US|LC||1977|LON|R
+Ole Gunnar Solskjær|NOR|ST|EN|LC||1973|MAN|R
+John Arne Riise|NOR|LB|EN IT FR|LC||1980|LIV ROM LON|R
+Simon Kjær|DEN|CB|ES IT DE FR TR|KL||1989|ROM MIL IST|R
+Kasper Schmeichel|DEN|GK|EN FR|LC||1986-11-05|MAN|
+Rasmus Højlund|DEN|ST|EN IT|C||2003-02-04|MAN|
+Victor Lindelöf|SWE|CB|EN PT|LC||1994-07-17|MAN LIS|
+Dejan Kulusevski|SWE|RW|EN IT|C||2000-04-25|TUR LON|
+Alexander Isak|SWE|ST|EN ES DE NL|C||1999-09-21|LIV|
+Viktor Gyökeres|SWE|ST|EN PT|LC||1998-06-04|LON LIS|
+Łukasz Piszczek|POL|RB|DE|LC||1985||R
+Piotr Zieliński|POL|CM|IT|L||1994-05-20|MIL|
+Tomáš Rosický|CZE|AM|EN DE|LC||1980|LON|R
+Milan Baroš|CZE|ST|EN FR TR|L||1981|LIV IST|R
+Marko Arnautović|AUT|ST|EN IT DE NL|LC||1989|MIL LON|
+Yann Sommer|SUI|GK|DE IT|LC||1988|MUN MIL|
+Manuel Akanji|SUI|CB|EN DE IT|LC||1995-07-19|MAN MIL|
+Stephan Lichtsteiner|SUI|RB|EN IT DE FR|LC||1984|TUR ROM LON|R
+Aleksandar Kolarov|SRB|LB|EN IT|LC||1985|MAN ROM MIL|R
+Branislav Ivanović|SRB|RB CB|EN|LC||1984|LON|R
+Sergej Milinković-Savić|SRB|CM|IT SA|LC|sms|1995-02-27|ROM|
+Nemanja Matić|SRB|DM|EN IT FR PT|LC||1988|LON MAN ROM LIS|
+Dejan Stanković|SRB|CM|IT|LC||1978|ROM MIL|R
+Oleksandr Zinchenko|UKR|LB CM|EN|LC||1996-12-15|MAN LON|
+Andrey Arshavin|RUS|LW|EN|||1981|LON|R
+Hakan Şükür|TUR|ST|EN IT TR|L||1971|MIL TUR IST|R
+Rüştü Reçber|TUR|GK|ES TR|L||1973|BCN IST|R
+Emre Belözoğlu|TUR|CM|EN ES IT TR|KL||1980|MIL MAD IST|R
+Arda Güler|TUR|AM|ES TR|LC||2005-02-25|MAD IST|
+Kenan Yıldız|TUR|LW|IT|C||2005-05-04|TUR|
+Milan Škriniar|SVK|CB|IT FR TR|LC||1995-02-11|MIL PAR IST|
+Robbie Keane|IRL|ST|EN IT US|K||1980|LON MIL LIV|R
+Roy Keane|IRL|CM|EN|KLC||1971|MAN|R
+Damien Duff|IRL|LW|EN|L||1979|LON|R
+Seamus Coleman|IRL|RB|EN|K||1988|LIV|
+Darren Fletcher|SCO|CM|EN|KLC||1984|MAN|R
+Aaron Ramsey|WAL|CM|EN IT FR|LC||1990|LON TUR|
+Craig Bellamy|WAL|ST|EN|||1979|LIV MAN LON|R
+Gylfi Sigurðsson|ISL|AM|EN DE|||1989|LIV LON|
+`;
+const CITY_COUNTRY = { LON: 'EN', MAN: 'EN', LIV: 'EN', MAD: 'ES', BCN: 'ES', MIL: 'IT', TUR: 'IT', ROM: 'IT', MUN: 'DE', PAR: 'FR', LIS: 'PT', IST: 'TR' };
+for (const line of MORE.trim().split('\n')) {
+  const [name, nat, pos, ctry, hon, al, b, c, r] = line.split('|').map(s => (s || '').trim());
+  if (PLAYERS.some(p => p.name === name)) throw new Error('Duplicate player: ' + name);
+  if (!NATS[nat]) throw new Error(`Unknown nationality ${nat} for ${name}`);
+  const [y, m = '07', d = '01'] = b.split('-');
+  const p = {
+    id: PLAYERS.length, name, nat,
+    pos: new Set(pos.split(' ').filter(Boolean)),
+    countries: new Set(ctry.split(' ').filter(Boolean)),
+    hon: new Set(hon.split('').filter(Boolean)),
+    aliases: al.split(';').map(s => s.trim()).filter(Boolean),
+    born: Date.UTC(+y, +m - 1, +d),
+    cities: new Set(c.split(' ').filter(Boolean)),
+    retired: r === 'R',
+  };
+  for (const k of p.pos) if (!POSITIONS[k]) throw new Error(`Unknown position ${k} for ${name}`);
+  for (const k of p.countries) if (!COUNTRIES[k]) throw new Error(`Unknown country ${k} for ${name}`);
+  PLAYERS.push(p);
+}
+// a city always implies its country
+for (const p of PLAYERS) for (const c of p.cities) { if (!CITY_COUNTRY[c]) throw new Error(`Unknown city ${c} for ${p.name}`); p.countries.add(CITY_COUNTRY[c]); }
+
 export function ageOf(p, now = Date.now()) {
   const b = new Date(p.born), t = new Date(now);
   let a = t.getUTCFullYear() - b.getUTCFullYear();
