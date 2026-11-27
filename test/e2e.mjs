@@ -103,6 +103,7 @@ try {
   await a.click('#info button[value=close]');
   step('power-card ⓘ opens the explanation');
   await host.screenshot({ path: 'shot-host-kickoff.png' });
+  await a.screenshot({ path: 'shot-mobile-kickoff.png' });
 
   // kick-off: Anna said it first out loud, host ticks her
   await verdict(ids.Anna, 'right');

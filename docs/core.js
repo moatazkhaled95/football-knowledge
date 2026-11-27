@@ -1586,7 +1586,8 @@ export function judge(st, p, pid, verdict, now = Date.now()) {
   const target = st.players.find(x => x.id === pid);
   if (!target) fail('Player not found.');
   if (st.phase === 'opening') {
-    if (verdict !== 'right') fail('At kick-off, tick ✓ for the first player with a right answer.');
+    if (verdict === 'wrong') { emit(st, { kind: 'nope', pid: target.id, text: `${target.name}: not right. Keep trying!`, bad: true }); return; }
+    if (verdict !== 'right') fail('At kick-off, tick ✓ or ✗.');
     log(st, { kind: 'opening', pid: target.id, name: target.name, table: { ...st.table } });
     emit(st, { kind: 'correct', pid: target.id, text: `${target.name} got it right and kicks off!` });
     st.cur = idx(st, target); st.phase = 'play'; st.deadline = now + st.settings.turnSecs * 1000;

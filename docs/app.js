@@ -286,8 +286,10 @@ function applyView(v) {
 function seatPos(seat, total) {
   const a = seat * Math.PI * 2 / total;
   const narrow = matchMedia('(max-width:720px)').matches;
-  const rx = narrow ? 36 : 43, ry = narrow ? 44 : 42;
-  return `left:${(50 + rx * Math.sin(a)).toFixed(2)}%;top:${(50 - ry * Math.cos(a)).toFixed(2)}%`;
+  const RX = narrow ? 34 : 41, RY = narrow ? 38 : 36; // half-size of the table edge, in % of the area
+  const sx = Math.sin(a), sy = -Math.cos(a);
+  const t = Math.min(RX / Math.max(Math.abs(sx), 1e-6), RY / Math.max(Math.abs(sy), 1e-6));
+  return `left:${(50 + sx * t).toFixed(2)}%;top:${(50 + sy * t).toFixed(2)}%`;
 }
 
 function renderLobby() {
@@ -339,17 +341,20 @@ function seatsHTML(v) {
     const turn = p.id === v.cur && ['play', 'answer', 'judge'].includes(v.phase);
     const n = esc(p.name);
     let judge = '';
-    if (isHost && v.phase === 'opening') judge = `<div class="judge"><button type="button" class="jb ok" data-judge="right" data-pid="${esc(p.id)}" aria-label="${n} said a right answer first" title="Right: ${n} kicks off">✓</button></div>`;
-    else if (isHost && turn && (v.phase === 'answer' || v.phase === 'judge')) judge = `<div class="judge">
+    if (isHost && v.phase === 'opening') judge = `<span class="judge">
+        <button type="button" class="jb ok" data-judge="right" data-pid="${esc(p.id)}" aria-label="${n} said a right answer first" title="Right: ${n} kicks off">✓</button>
+        <button type="button" class="jb bad" data-judge="wrong" data-pid="${esc(p.id)}" aria-label="${n} is wrong, keep trying" title="Wrong: keep trying (no penalty)">✗</button>
+      </span>`;
+    else if (isHost && turn && (v.phase === 'answer' || v.phase === 'judge')) judge = `<span class="judge">
         <button type="button" class="jb ok" data-judge="right" data-pid="${esc(p.id)}" aria-label="${n} is right" title="Right">✓</button>
         <button type="button" class="jb bad" data-judge="wrong" data-pid="${esc(p.id)}" aria-label="${n} is wrong, draws 2" title="Wrong: draws 2">✗</button>
         ${v.phase === 'judge' ? `<button type="button" class="jb none" data-judge="none" data-pid="${esc(p.id)}" title="No answer: draws 1">No answer</button>` : ''}
-      </div>`;
+      </span>`;
     const sub = turn ? (v.phase === 'play' ? 'choosing a card' : v.phase === 'answer' ? 'answering…' : 'time’s up')
       : [p.id === v.hostId ? 'host' : '', p.online ? '' : 'offline'].filter(Boolean).join(' · ');
     html += `<div class="seat${turn ? ' turn' : ''}${p.online ? '' : ' offline'}${p.id === myPid ? ' me' : ''}${judge ? ' judging' : ''}" style="${seatPos(p.seat, total)}">
-      <div class="chip"><span class="mini" title="${p.count} card${p.count === 1 ? '' : 's'}">${p.count}</span><span class="nm">${n}</span></div>
-      ${sub ? `<span class="sub">${esc(sub)}</span>` : ''}${judge}
+      <div class="chip"><span class="mini" title="${p.count} card${p.count === 1 ? '' : 's'}">${p.count}</span><span class="nm">${n}</span>${judge}</div>
+      ${sub ? `<span class="sub">${esc(sub)}</span>` : ''}
     </div>`;
   }
   return html;
@@ -363,7 +368,7 @@ function renderGame() {
   $('#seats').innerHTML = seatsHTML(v);
   // banner
   let banner = '';
-  if (v.phase === 'opening') banner = isHost ? '<b>Kick-off:</b> everyone says a footballer who fits all three cards. Tap <b>✓</b> beside whoever got it right first.'
+  if (v.phase === 'opening') banner = isHost ? '<b>Kick-off:</b> everyone says a footballer who fits all three cards. Tap <b>✓</b> beside whoever got it right first, or <b>✗</b> to say “not right, keep trying”.'
     : `<b>Kick-off:</b> say a footballer who fits all three cards out loud. First right answer starts. <b>${esc(hostName)}</b> judges.`;
   else if (v.phase === 'play') banner = isMyTurn ? '<b>Your turn:</b> play a card onto its matching slot.' : `Waiting for <b>${esc(curName)}</b> to play a card…`;
   else if (v.phase === 'answer') banner = isHost ? (isMyTurn ? '<b>Your turn:</b> say your footballer, then tick yourself <b>✓</b> or <b>✗</b>.' : `<b>${esc(curName)}</b> is answering. Tick <b>✓</b> or <b>✗</b> beside their name.`)

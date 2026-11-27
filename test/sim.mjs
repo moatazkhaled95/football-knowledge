@@ -45,7 +45,8 @@ for (let g = 0; g < 300; g++) {
   if (!sol) throw new Error('opening table unsolvable');
   const guest = st.players.find(x => x.id !== host.id);
   expectFail(() => G.judge(st, guest, guest.id, 'right', now)); // only the host judges
-  expectFail(() => G.judge(st, host, guest.id, 'wrong', now)); // kick-off is ✓ only
+  G.judge(st, host, guest.id, 'wrong', now); // kick-off ✗: keep trying, no penalty
+  if (st.phase !== 'opening' || guest.hand.length !== 7) throw new Error('kick-off ✗ changed the game');
   G.judge(st, host, guest.id, 'right', now);
   if (st.phase !== 'play' || st.players[st.cur].id !== guest.id) throw new Error('opening failed');
   expectFail(() => G.judge(st, host, guest.id, 'right', now)); // no card played yet

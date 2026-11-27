@@ -238,3 +238,27 @@ dialog::backdrop{background:rgba(5,15,10,.7)}
   .seat.empty{padding:10px 6px;font-size:12px}
   .jb{min-width:36px;height:34px}
 }
+
+/* ---------- v3: big rectangular table, inline ticks ---------- */
+.game-wrap{grid-template-columns:1fr;max-width:1240px}
+.side{position:static;max-height:none}
+.history{max-height:300px}
+.ring{height:clamp(470px,44vw,600px)}
+.game-ring{height:clamp(500px,46vw,620px)}
+.felt{left:9%;right:9%;top:14%;bottom:14%;border-radius:70px;border-width:8px}
+.ring .card.lg{--w:clamp(70px,9vw,124px)}
+.slots{gap:clamp(6px,1.4vw,18px)}
+.seat{max-width:260px;min-width:96px;padding:8px 12px}
+.seat .nm{max-width:16ch;font-size:16px}
+.seat .chip{gap:8px}
+.judge{display:inline-flex;gap:5px;margin:0 0 0 2px;flex-wrap:nowrap}
+.jb{min-width:34px;height:32px;font-size:18px}
+@media (max-width:720px){
+  .ring,.game-ring{height:620px}
+  .felt{left:6%;right:6%;top:12%;bottom:12%;border-radius:44px}
+  .ring .card.lg{--w:68px}
+  .seat{max-width:150px;min-width:70px;padding:5px 7px}
+  .seat .nm{max-width:9ch;font-size:14px}
+  .seat .chip{flex-wrap:wrap;justify-content:center;gap:5px}
+  .jb{min-width:32px;height:30px;font-size:16px}
+}
