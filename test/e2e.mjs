@@ -43,7 +43,7 @@ try {
 
   for (const [p, n] of [[a, 'Anna'], [b, 'Ben']]) {
     step(`${n} opens the invite link and joins`);
-    await p.goto(link.replace(/^https?:\/\/[^/]+\//, BASE), { waitUntil: 'networkidle0' });
+    await p.goto(process.argv[2] ? link : link.replace(/^https?:\/\/[^/]+\//, BASE), { waitUntil: 'networkidle0' });
     await p.type('#joinName', n);
     await p.click('#joinForm button[type=submit]');
     await waitText(p, '#lobbyCode', `t==='${code}'`, 40000);
