@@ -79,6 +79,7 @@ for (let g = 0; g < 300; g++) {
       const { c, f } = bestCard(st, p);
       if (!c) { G.giveUp(st, p, now); stats.pass++; check(st, 'pass'); continue; }
       G.play(st, p, c, now);
+      expectFail(() => G.giveUp(st, p, now)); // no passing after playing a card
       // wrong-play attempts must be rejected
       try { G.play(st, p, p.hand[0] || c, now); throw new Error('double play allowed'); } catch (e) { if (!(e instanceof G.GameError)) throw e; }
       const other = st.players.find(x => x.id !== p.id);

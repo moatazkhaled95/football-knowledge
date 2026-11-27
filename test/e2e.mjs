@@ -201,8 +201,9 @@ try {
       await verdict(cur.id, 'right');
       console.log(`  ${cur.name} played ${G.cardName(pick)}, said ${f.name} → ✓`);
     } else {
-      await page.click('#giveUp');
-      console.log(`  ${cur.name} passed`);
+      if (await page.$eval('#giveUp', e => !e.hidden)) throw new Error('Pass shown after playing a card');
+      await verdict(cur.id, 'wrong');
+      console.log(`  ${cur.name} had no answer → ✗`);
     }
     turns++;
     if (turns === 4 && !didRefresh) {

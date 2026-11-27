@@ -1639,8 +1639,10 @@ export function judge(st, p, pid, verdict, now = Date.now()) {
 }
 
 export function giveUp(st, p, now = Date.now()) {
-  if (!['play', 'answer'].includes(st.phase) || st.players[st.cur].id !== p.id) fail('It’s not your turn.');
-  penalty(st, p, 1, 'pass', `${p.name} couldn’t find a footballer.`, now);
+  if (!['play', 'answer', 'judge'].includes(st.phase) || st.players[st.cur].id !== p.id) fail('It’s not your turn.');
+  // once a card is played, only the room creator's verdict ends the turn
+  if (st.phase !== 'play') fail('You already played a card. Wait for the room creator’s ✓ or ✗.');
+  penalty(st, p, 1, 'pass', `${p.name} passed.`, now);
 }
 
 // host calls this regularly; applies time-outs

@@ -430,7 +430,7 @@ function renderGame() {
     ? (G.cardCat(selected) === 'pow' ? G.POWER_TEXT[G.cardKey(selected)] : `Tap the highlighted ${G.CATS[G.cardCat(selected)].label} slot (or tap the card again) to play it.`)
     : v.phase === 'play' && isMyTurn ? 'Pick a card to play.'
     : interceptCard ? `You can intercept ${curName} right now.` : '';
-  $('#giveUp').hidden = !(isMyTurn && (v.phase === 'play' || v.phase === 'answer'));
+  $('#giveUp').hidden = !(isMyTurn && v.phase === 'play'); // no passing after playing a card
   // history
   $('#history').innerHTML = v.history.length ? v.history.map(h => {
     const combo = h.table ? CAT_ORDER.map(c => G.cardName(h.table[c])).join(' · ') : '';
