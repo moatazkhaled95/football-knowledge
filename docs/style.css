@@ -262,3 +262,6 @@ dialog::backdrop{background:rgba(5,15,10,.7)}
   .seat .chip{flex-wrap:wrap;justify-content:center;gap:5px}
   .jb{min-width:32px;height:30px;font-size:16px}
 }
+.rules-body.ar{font-family:'Segoe UI',Tahoma,system-ui,sans-serif;font-size:17px;line-height:1.7}
+.rules-body.ar h2,.rules-body.ar h3{font-family:'Segoe UI',Tahoma,system-ui,sans-serif;font-weight:700;text-transform:none;letter-spacing:0}
+.rules-body.ar .btn{font-family:'Segoe UI',Tahoma,system-ui,sans-serif;font-weight:700;letter-spacing:0}

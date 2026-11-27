@@ -18,6 +18,7 @@ const bestCard = (st, p) => {
 };
 const expectFail = fn => { try { fn(); } catch (e) { if (e instanceof G.GameError) return; throw e; } throw new Error('illegal move was allowed'); };
 
+const starters = {};
 let games = 0, turnsTotal = 0, stats = { correct: 0, wrong: 0, timeout: 0, pass: 0, yellow: 0, red: 0, intercept: 0 };
 for (let g = 0; g < 300; g++) {
   const nPlayers = 2 + (g % 7);
@@ -40,16 +41,12 @@ for (let g = 0; g < 300; g++) {
   check(st, 'start');
   if (st.players.some(p => p.hand.length !== 7)) throw new Error('bad deal');
   let now = 0;
-  // opening: someone answers
-  const sol = G.solutions(st.table)[0];
-  if (!sol) throw new Error('opening table unsolvable');
-  const guest = st.players.find(x => x.id !== host.id);
-  expectFail(() => G.judge(st, guest, guest.id, 'right', now)); // only the host judges
-  G.judge(st, host, guest.id, 'wrong', now); // kick-off ✗: keep trying, no penalty
-  if (st.phase !== 'opening' || guest.hand.length !== 7) throw new Error('kick-off ✗ changed the game');
-  G.judge(st, host, guest.id, 'right', now);
-  if (st.phase !== 'play' || st.players[st.cur].id !== guest.id) throw new Error('opening failed');
-  expectFail(() => G.judge(st, host, guest.id, 'right', now)); // no card played yet
+  // a random player starts straight away by playing a card
+  if (!G.solutions(st.table).length) throw new Error('opening table unsolvable');
+  if (st.phase !== 'play' || !st.players[st.cur]) throw new Error('no random starter');
+  starters[st.cur] = (starters[st.cur] || 0) + 1;
+  const starter = st.players[st.cur];
+  expectFail(() => G.judge(st, host, starter.id, 'right', now)); // no card played yet
   let turns = 0;
   while (st.phase !== 'over' && turns < 3000) {
     turns++; now += 1000;
@@ -120,7 +117,7 @@ for (let g = 0; g < 300; g++) {
   games++; turnsTotal += turns;
 }
 console.log(`OK: ${games} games, avg ${Math.round(turnsTotal / games)} turns`, stats);
-console.log('players', G.PLAYERS.length, 'deck', total);
+console.log('players', G.PLAYERS.length, 'deck', total, 'starter seat counts', starters);
 
 // solvability of every pair of cards (how many card pairs have at least 1 footballer)
 for (const nat of ['BRA','ARG','FRA','ENG','ESP','GER','POR','NED','ITA','BEL','URU','CRO','EGY','MAR']) {

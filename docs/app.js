@@ -428,7 +428,8 @@ function renderGame() {
     const who = `<span class="who">${esc(h.name)}</span>`;
     const said = h.footballer ? ` (${esc(h.footballer)})` : '';
     let line, cls = '';
-    if (h.kind === 'opening') { cls = 'ok'; line = `${who} ✓ kicked off${said}`; }
+    if (h.kind === 'start') { line = `${who} was picked to start`; }
+    else if (h.kind === 'opening') { cls = 'ok'; line = `${who} ✓ kicked off${said}`; }
     else if (h.kind === 'correct') { cls = 'ok'; line = `${who} ✓ right answer${said}`; }
     else if (h.kind === 'wrong') { cls = 'bad'; line = `${who} ✗ wrong answer${said}, drew ${h.draw}`; }
     else if (h.kind === 'repeat') { cls = 'bad'; line = `${who} repeated ${esc(h.footballer)}, drew ${h.draw}`; }
@@ -454,15 +455,15 @@ function renderGame() {
 
 /* ---------------- info popups ---------------- */
 const POWER_INFO = {
-  Y: ['Yellow Card', ['Play it on <b>your own turn</b>, instead of a normal card.', 'The next player at the table draws <b>2 cards</b>.', 'Your turn ends straight away. You don’t say a footballer.']],
-  R: ['Red Card', ['Play it on <b>your own turn</b>, instead of a normal card.', 'The next player at the table draws <b>3 cards</b>.', 'Your turn ends straight away. You don’t say a footballer.']],
-  I: ['Intercept', ['Play it during <b>someone else’s turn</b>. You don’t wait for your own.', 'While they’re choosing a card or about to answer, tap <b>Intercept!</b> Their turn is taken from them: you play a card and say a footballer instead.', 'Play then carries on round the table from your seat.', 'You can’t intercept your own turn.']],
+  Y: ['البطاقة الصفراء', ['العبها في <b>دورك أنت</b> بدلًا من بطاقة عادية.', 'اللاعب التالي على الطاولة يسحب <b>بطاقتين</b>.', 'ينتهي دورك فورًا، ولا تحتاج أن تقول اسم لاعب.']],
+  R: ['البطاقة الحمراء', ['العبها في <b>دورك أنت</b> بدلًا من بطاقة عادية.', 'اللاعب التالي على الطاولة يسحب <b>3 بطاقات</b>.', 'ينتهي دورك فورًا، ولا تحتاج أن تقول اسم لاعب.']],
+  I: ['بطاقة الاعتراض (Intercept)', ['العبها في <b>دور لاعب آخر</b>، ولا تنتظر دورك.', 'بينما يختار بطاقته أو قبل أن يجيب، اضغط زر <b>Intercept!</b> فيُسحب منه الدور: أنت تلعب بطاقة وتقول اسم لاعب كرة بدلًا منه.', 'بعد ذلك يكمل اللعب حول الطاولة من مقعدك.', 'لا يمكنك أن تعترض دورك أنت.']],
 };
-const POWER_COMMON = 'You can’t finish the game on a power card: you need at least one other card left in your hand to play one. Played power cards land on the fourth spot on the table so everyone can see them.';
+const POWER_COMMON = 'لا يمكنك إنهاء اللعبة ببطاقة قوة: يجب أن تبقى معك بطاقة أخرى على الأقل حتى تلعبها. بطاقات القوة التي تُلعب تظهر في الخانة الرابعة على الطاولة ليراها الجميع.';
 function openInfo(k) {
   const p = t => t.map(x => `<p>${x}</p>`).join('');
   if (k === 'all') {
-    $('#infoTitle').textContent = 'Power cards';
+    $('#infoTitle').textContent = 'بطاقات القوة';
     $('#infoBody').innerHTML = Object.values(POWER_INFO).map(([title, lines]) => `<h3>${title}</h3>${p(lines)}`).join('') + `<p class="hint">${POWER_COMMON}</p>`;
   } else {
     const [title, lines] = POWER_INFO[k] || POWER_INFO.I;

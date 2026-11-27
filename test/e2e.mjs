@@ -99,16 +99,17 @@ try {
   await a.click('.pslot .ibtn');
   await a.waitForSelector('#info[open]', { timeout: 5000 });
   const infoText = await a.$eval('#infoBody', e => e.textContent);
-  if (!infoText.includes('Intercept')) throw new Error('power info missing');
+  if (!infoText.includes('الاعتراض')) throw new Error('power info missing');
   await a.click('#info button[value=close]');
   step('power-card ⓘ opens the explanation');
   await host.screenshot({ path: 'shot-host-kickoff.png' });
   await a.screenshot({ path: 'shot-mobile-kickoff.png' });
 
-  // kick-off: Anna said it first out loud, host ticks her
-  await verdict(ids.Anna, 'right');
-  await waitText(b, '#banner', "t.includes('Anna')");
-  step('host ticked ✓ for Anna at kick-off; Ben sees it is Anna’s turn');
+  // a random player starts: everyone sees whose turn it is
+  const starter = st.players[st.cur].name;
+  if (st.phase !== 'play') throw new Error('game did not start in play phase: ' + st.phase);
+  await waitText(b, '#banner', starter === 'Ben' ? "t.startsWith('Your turn')" : `t.includes('${starter}')`);
+  step(`${starter} was picked at random to start; Ben's screen agrees`);
 
   let turns = 0, didWrong = false, didRefresh = false, didHostReload = false, didIntercept = false, didRef = false;
   while (turns < 90) {

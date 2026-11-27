@@ -1479,8 +1479,12 @@ export function start(st, p, now = Date.now()) {
   st.deck = buildDeck(); st.discard = []; st.used = []; st.history = []; st.table = null; st.winnerId = null; st.openTries = 0; st.power = null;
   for (const x of st.players) { x.hand = []; draw(st, x, HAND_SIZE); }
   dealTable(st);
-  st.phase = 'opening'; st.deadline = now + OPENING_MS; st.startedAt = now;
-  emit(st, { kind: 'opening', text: 'Cards are face up! First to say a footballer who fits all three starts.' });
+  // a random player starts by playing a card
+  st.cur = Math.floor(Math.random() * st.players.length);
+  st.phase = 'play'; st.deadline = now + st.settings.turnSecs * 1000; st.startedAt = now;
+  const first = st.players[st.cur];
+  log(st, { kind: 'start', pid: first.id, name: first.name, table: { ...st.table } });
+  emit(st, { kind: 'start', pid: first.id, text: `${first.name} was picked at random to start. Play a card!` });
 }
 
 function nextTurn(st, now, fromIndex = st.cur) {
