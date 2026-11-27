@@ -130,7 +130,7 @@ try {
   await waitText(b, '#banner', starter === 'Ben' ? "t.startsWith('Your turn')" : `t.includes('${starter}')`);
   step(`${starter} was picked at random to start; Ben's screen agrees`);
 
-  let turns = 0, didWrong = false, didRefresh = false, didHostReload = false, didIntercept = false, didRef = false;
+  let turns = 0, didLate = false, didWrong = false, didRefresh = false, didHostReload = false, didIntercept = false, didRef = false;
   while (turns < 90) {
     st = await hostState();
     if (st.phase === 'over') break;
@@ -149,7 +149,7 @@ try {
       return label;
     };
     // intercept: another player steals this turn
-    const thief = !didIntercept && st.players.find(x => x.id !== cur.id && x.hand.length > 1 && pow(x, 'I'));
+    const thief = didLate && !didIntercept && st.players.find(x => x.id !== cur.id && x.hand.length > 1 && pow(x, 'I'));
     if (thief) {
       const label = await tapPower(pages[thief.name], pow(thief, 'I'));
       await waitText(pages[thief.name], '#banner', "t.startsWith('Your turn')");
@@ -187,6 +187,17 @@ try {
     await page.waitForSelector(`.slot.target[data-slot="${G.cardCat(pick)}"]`, { timeout: 5000 });
     await page.click(`.slot.target[data-slot="${G.cardCat(pick)}"]`);
     for (let i = 0; i < 50 && (await hostState()).phase !== 'answer'; i++) await sleep(200);
+    // intercept after the card is down: the card goes back to its owner, the table is restored
+    const late = !didLate && st.players.find(x => x.id !== cur.id && x.hand.length > 1 && pow(x, 'I'));
+    if (late) {
+      const label = await tapPower(pages[late.name], pow(late, 'I'));
+      await waitText(pages[late.name], '#banner', "t.startsWith('Your turn')");
+      await page.waitForSelector(`#hand [data-card="${pick}"]`, { timeout: 15000 });
+      const s2 = await hostState();
+      if (JSON.stringify(s2.table) !== JSON.stringify(st.table)) throw new Error('table not restored after late intercept');
+      step(`${late.name} pressed “${label}” after ${cur.name} played ${G.cardName(pick)}: card back in ${cur.name}'s hand, table restored`);
+      didLate = true; await sleep(400); continue;
+    }
     if (turns === 2) { await host.screenshot({ path: 'shot-host-judge.png' }); await a.screenshot({ path: 'shot-mobile-game.png', fullPage: true }); }
     const before = cur.hand.length - 1;
     if (!didWrong && cur.name === 'Ben') {
@@ -201,7 +212,7 @@ try {
       await verdict(cur.id, 'right');
       console.log(`  ${cur.name} played ${G.cardName(pick)}, said ${f.name} → ✓`);
     } else {
-      if (await page.$eval('#giveUp', e => !e.hidden)) throw new Error('Pass shown after playing a card');
+      await page.waitForSelector('#giveUp[hidden]', { timeout: 5000 }).catch(() => { throw new Error('Pass shown after playing a card'); });
       await verdict(cur.id, 'wrong');
       console.log(`  ${cur.name} had no answer → ✗`);
     }

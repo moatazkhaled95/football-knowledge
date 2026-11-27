@@ -78,8 +78,19 @@ for (let g = 0; g < 300; g++) {
     else {
       const { c, f } = bestCard(st, p);
       if (!c) { G.giveUp(st, p, now); stats.pass++; check(st, 'pass'); continue; }
+      const handBefore = [...p.hand].sort().join(), tableBefore = JSON.stringify(st.table);
       G.play(st, p, c, now);
       expectFail(() => G.giveUp(st, p, now)); // no passing after playing a card
+      // intercept after the card: the card goes back and the table is restored
+      const thief2 = st.players.find(x => x.id !== p.id && x.hand.length > 1 && card(x, 'I'));
+      if (thief2 && Math.random() < 0.5) {
+        G.play(st, thief2, card(thief2, 'I'), now);
+        if ([...p.hand].sort().join() !== handBefore) throw new Error('card not returned on intercept');
+        if (JSON.stringify(st.table) !== tableBefore) throw new Error('table not restored on intercept');
+        if (st.players[st.cur].id !== thief2.id || st.phase !== 'play') throw new Error('late intercept failed');
+        stats.takeBack = (stats.takeBack || 0) + 1;
+        check(st, 'take back'); continue;
+      }
       // wrong-play attempts must be rejected
       try { G.play(st, p, p.hand[0] || c, now); throw new Error('double play allowed'); } catch (e) { if (!(e instanceof G.GameError)) throw e; }
       const other = st.players.find(x => x.id !== p.id);

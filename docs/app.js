@@ -445,7 +445,7 @@ function renderGame() {
     else if (h.kind === 'timeout') { cls = 'bad'; line = `${who} ran out of time, drew ${h.draw}`; }
     else if (h.kind === 'pass') { cls = 'bad'; line = `${who} passed, drew ${h.draw}`; }
     else if (h.kind === 'yellow' || h.kind === 'red') { cls = 'bad'; line = `${who} showed ${esc(h.target)} a ${h.kind} card: drew ${h.draw}`; }
-    else if (h.kind === 'intercept') { line = `${who} intercepted ${esc(h.target)}`; }
+    else if (h.kind === 'intercept') { line = `${who} intercepted ${esc(h.target)}${h.returned ? `, ${esc(h.target)} took back ${esc(G.cardName(h.returned))}` : ''}`; }
     else line = esc(h.kind);
     return `<li class="${cls}">${line}<span class="combo">${esc(combo)}</span></li>`;
   }).join('') : '<li class="empty">Every turn will appear here.</li>';
@@ -507,7 +507,7 @@ function confetti() {
 const POWER_INFO = {
   Y: ['البطاقة الصفراء', ['العبها في <b>دورك أنت</b> بدلًا من بطاقة عادية.', 'اللاعب التالي على الطاولة يسحب <b>بطاقتين</b>.', 'ينتهي دورك فورًا، ولا تحتاج أن تقول اسم لاعب.']],
   R: ['البطاقة الحمراء', ['العبها في <b>دورك أنت</b> بدلًا من بطاقة عادية.', 'اللاعب التالي على الطاولة يسحب <b>3 بطاقات</b>.', 'ينتهي دورك فورًا، ولا تحتاج أن تقول اسم لاعب.']],
-  I: ['بطاقة الاعتراض (Intercept)', ['العبها في <b>دور لاعب آخر</b>، ولا تنتظر دورك.', 'بينما يختار بطاقته أو قبل أن يجيب، اضغط زر <b>Intercept!</b> فيُسحب منه الدور: أنت تلعب بطاقة وتقول اسم لاعب كرة بدلًا منه.', 'بعد ذلك يكمل اللعب حول الطاولة من مقعدك.', 'لا يمكنك أن تعترض دورك أنت.']],
+  I: ['بطاقة الاعتراض (Intercept)', ['العبها في <b>دور لاعب آخر</b>، ولا تنتظر دورك.', 'بينما يختار بطاقته أو قبل أن يجيب، اضغط زر <b>Intercept!</b> فيُسحب منه الدور: أنت تلعب بطاقة وتقول اسم لاعب كرة بدلًا منه.', 'إذا كان قد لعب بطاقته بالفعل، تعود البطاقة إلى يده وترجع الطاولة كما كانت، ولا يسحب أي بطاقة.', 'بعد ذلك يكمل اللعب حول الطاولة من مقعدك.', 'لا يمكنك أن تعترض دورك أنت.']],
 };
 const POWER_COMMON = 'لا يمكنك إنهاء اللعبة ببطاقة قوة: يجب أن تبقى معك بطاقة أخرى على الأقل حتى تلعبها. بطاقات القوة التي تُلعب تظهر في الخانة الرابعة على الطاولة ليراها الجميع.';
 function openInfo(k) {

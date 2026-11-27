@@ -1488,6 +1488,7 @@ export function start(st, p, now = Date.now()) {
 }
 
 function nextTurn(st, now, fromIndex = st.cur) {
+  st.lastPlay = null;
   st.cur = (fromIndex + 1) % st.players.length;
   st.phase = 'play'; st.deadline = now + st.settings.turnSecs * 1000;
 }
@@ -1540,8 +1541,16 @@ function playPower(st, p, cardId, now) {
     if (st.phase !== 'play' && st.phase !== 'answer') fail('You can only intercept during someone else’s turn.');
     if (cur.id === p.id) fail('You can’t intercept your own turn.');
     p.hand.splice(i, 1); st.discard.push(cardId); st.power = { card: cardId, pid: p.id };
-    log(st, { kind: 'intercept', pid: p.id, name: p.name, target: cur.name, table: { ...st.table } });
-    emit(st, { kind: 'intercept', pid: p.id, text: `${p.name} intercepted ${cur.name} and plays instead!`, bad: true });
+    // they already played a card this turn: it goes back to their hand and the table is put back
+    const lp = st.phase === 'answer' && st.lastPlay && st.lastPlay.pid === cur.id ? st.lastPlay : null;
+    if (lp) {
+      cur.hand.push(lp.card);
+      st.table[lp.cat] = lp.replaced;
+      const d = st.discard.lastIndexOf(lp.replaced); if (d >= 0) st.discard.splice(d, 1);
+    }
+    st.lastPlay = null;
+    log(st, { kind: 'intercept', pid: p.id, name: p.name, target: cur.name, returned: lp ? lp.card : null, table: { ...st.table } });
+    emit(st, { kind: 'intercept', pid: p.id, text: `${p.name} intercepted ${cur.name} and plays instead!${lp ? ` ${cur.name} takes back ${cardName(lp.card)}.` : ''}`, bad: true });
     st.cur = idx(st, p); st.phase = 'play'; st.deadline = now + st.settings.turnSecs * 1000;
     return;
   }
@@ -1563,6 +1572,7 @@ export function play(st, p, cardId, now = Date.now()) {
   if (st.players[st.cur].id !== p.id) fail('It’s not your turn.');
   const i = p.hand.indexOf(cardId); if (i < 0) fail('That card isn’t in your hand.');
   const c = cardCat(cardId);
+  st.lastPlay = { pid: p.id, card: cardId, cat: c, replaced: st.table[c] };
   st.discard.push(st.table[c]); st.table[c] = cardId; p.hand.splice(i, 1);
   st.phase = 'answer';
   emit(st, { kind: 'played', pid: p.id, text: `${p.name} played ${cardName(cardId)} on ${CATS[c].label}.`, card: cardId });
