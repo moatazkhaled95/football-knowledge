@@ -44,10 +44,15 @@ const FLAGS = {
 const PITCH = { GK: [6, 20], CB: [15, 20], RB: [17, 33], LB: [17, 7], DM: [25, 20], CM: [32, 20], AM: [40, 20], RW: [47, 33], LW: [47, 7], ST: [53, 20] };
 function art(id) {
   const c = G.cardCat(id), k = G.cardKey(id);
+  if (c === 'pow') {
+    if (k === 'Y' || k === 'R') return `<div class="refcard ${k === 'Y' ? 'y' : 'r'}" aria-hidden="true"></div>`;
+    return '<svg class="intercept" viewBox="0 0 60 40" aria-hidden="true"><path d="M6 30 C18 30 20 10 34 10 L44 10" fill="none" stroke="#13261c" stroke-width="3.2" stroke-dasharray="5 3"/><path d="M42 3 L54 10 L42 17 Z" fill="#13261c"/><circle cx="30" cy="25" r="5" fill="#f4c430" stroke="#13261c" stroke-width="2"/></svg>';
+  }
+  if (c === 'in' && G.CITIES[k]) return `<div class="city">${esc(k)}</div>`;
   if (c === 'pos') {
     if (k === 'K') return '<div class="armband">C</div>';
     if (G.isSpecial(k)) {
-      const txt = { W: 'WC', E: 'EURO', A: 'COPA', L: 'TITLE', C: 'CUP' }[k];
+      const txt = { W: 'WC', E: 'EURO', A: 'COPA', L: 'TITLE', C: 'CUP', RET: 'RET', O30: '30+' }[k];
       return `<div class="glyph" style="font-size:calc(var(--w)*${txt.length <= 3 ? .34 : .21})">${txt}</div>`;
     }
     const [x, y] = PITCH[k];
@@ -319,8 +324,8 @@ function renderGame() {
   $('#banner').innerHTML = banner;
   // table slots
   const canPlay = v.phase === 'play' && isMyTurn;
-  if (selected && (!canPlay || !v.hand.includes(selected))) selected = null;
-  const targetCat = selected ? G.cardCat(selected) : null;
+  if (selected && (!usable(selected) || !v.hand.includes(selected))) selected = null;
+  const targetCat = selected && G.cardCat(selected) !== 'pow' ? G.cardCat(selected) : null;
   const slotsHTML = CAT_ORDER.map(c => `<button type="button" class="slot${targetCat === c ? ' target' : ''}" data-slot="${c}" ${targetCat === c ? '' : 'tabindex="-1"'} aria-label="${esc(G.CATS[c].label)}: ${esc(v.table ? G.cardName(v.table[c]) : '')}">
       <span class="label">${esc(G.CATS[c].label)}</span>${v.table ? cardHTML(v.table[c], 'lg') : ''}</button>`).join('');
   const sig = JSON.stringify([v.table, targetCat]);
@@ -335,16 +340,32 @@ function renderGame() {
   if (canAnswer && wasDisabled) { inp.value = ''; if (matchMedia('(pointer:fine)').matches) inp.focus({ preventScroll: true }); }
   // hand
   $('#handCount').textContent = `(${v.hand.length})`;
-  const hand = [...v.hand].sort((a, b) => CAT_ORDER.indexOf(G.cardCat(a)) - CAT_ORDER.indexOf(G.cardCat(b)) || G.cardName(a).localeCompare(G.cardName(b)));
+  const HAND_ORDER = ['in', 'pos', 'nat', 'pow'];
+  const hand = [...v.hand].sort((a, b) => HAND_ORDER.indexOf(G.cardCat(a)) - HAND_ORDER.indexOf(G.cardCat(b)) || G.cardName(a).localeCompare(G.cardName(b)));
   const handEl = $('#hand');
-  handEl.classList.toggle('can', canPlay);
-  const hsig = JSON.stringify([hand, selected, canPlay]);
+  const usableNow = hand.map(usable);
+  handEl.classList.toggle('can', usableNow.some(Boolean));
+  const hsig = JSON.stringify([hand, selected, usableNow]);
   if (handEl.dataset.sig !== hsig) {
-    handEl.innerHTML = hand.length ? hand.map(id => `<button type="button" class="cardbtn" data-card="${esc(id)}" ${canPlay ? '' : 'tabindex="-1"'} aria-label="${esc(G.CATS[G.cardCat(id)].label + ': ' + G.cardName(id))}">${cardHTML(id, 'sm').replace('class="card sm', `class="card sm${id === selected ? ' sel' : ''}`)}</button>`).join('')
+    handEl.innerHTML = hand.length ? hand.map((id, i) => `<button type="button" class="cardbtn${usableNow[i] ? ' on' : ''}" data-card="${esc(id)}" ${usableNow[i] ? '' : 'tabindex="-1"'} aria-label="${esc(G.CATS[G.cardCat(id)].label + ': ' + G.cardName(id))}">${cardHTML(id, 'sm').replace('class="card sm', `class="card sm${id === selected ? ' sel' : ''}`)}</button>`).join('')
       : '<p class="hint">No cards left.</p>';
     handEl.dataset.sig = hsig;
   }
-  $('#handHint').textContent = canPlay ? (selected ? `Tap the highlighted ${G.CATS[G.cardCat(selected)].label} slot (or tap the card again) to play it.` : 'Pick a card to play.') : '';
+  // power card button
+  const pb = $('#powerBtn');
+  if (selected && G.cardCat(selected) === 'pow') {
+    const k = G.cardKey(selected);
+    const curIdx = v.players.findIndex(p => p.id === v.cur);
+    const nextName = v.players[(curIdx + 1) % v.players.length].name;
+    pb.textContent = k === 'I' ? `Intercept ${nameOf(v.cur)}!` : `Show ${nextName} a ${k === 'Y' ? 'yellow card (draws 2)' : 'red card (draws 3)'}`;
+    pb.className = 'btn small power-' + k;
+    pb.hidden = false;
+  } else pb.hidden = true;
+  const holdsIntercept = v.hand.some(id => G.cardCat(id) === 'pow' && G.cardKey(id) === 'I');
+  $('#handHint').textContent = selected
+    ? (G.cardCat(selected) === 'pow' ? G.POWER_TEXT[G.cardKey(selected)] : `Tap the highlighted ${G.CATS[G.cardCat(selected)].label} slot (or tap the card again) to play it.`)
+    : canPlay ? 'Pick a card to play.'
+    : holdsIntercept && usable(v.hand.find(id => G.cardKey(id) === 'I' && G.cardCat(id) === 'pow')) ? `Tap Intercept to steal ${nameOf(v.cur)}’s turn.` : '';
   $('#giveUp').hidden = !(isMyTurn && (v.phase === 'play' || v.phase === 'answer'));
   // history
   $('#history').innerHTML = v.history.length ? v.history.map(h => {
@@ -355,6 +376,8 @@ function renderGame() {
     else if (h.kind === 'repeat') { cls = 'bad'; line = `<span class="who">${esc(h.name)}</span> repeated ${esc(h.footballer)}, drew ${h.draw}`; }
     else if (h.kind === 'timeout') { cls = 'bad'; line = `<span class="who">${esc(h.name)}</span> ran out of time, drew ${h.draw}`; }
     else if (h.kind === 'pass') { cls = 'bad'; line = `<span class="who">${esc(h.name)}</span> passed, drew ${h.draw}`; }
+    else if (h.kind === 'yellow' || h.kind === 'red') { cls = 'bad'; line = `<span class="who">${esc(h.name)}</span> showed ${esc(h.target)} a ${h.kind} card: drew ${h.draw}`; }
+    else if (h.kind === 'intercept') { line = `<span class="who">${esc(h.name)}</span> intercepted ${esc(h.target)}`; }
     else line = esc(h.kind);
     return `<li class="${cls}">${line}<span class="combo">${esc(combo)}</span></li>`;
   }).join('') : '<li class="empty">Named footballers will appear here.</li>';
@@ -402,17 +425,30 @@ document.addEventListener('click', async e => {
   if (t.id === 'lobbyLeave' || t.id === 'leaveBtn' || t.id === 'overLeave' || t.id === 'closeRoom') { leaveRoom(); return; }
   if (t.id === 'giveUp') { const r = await doAct('giveup'); if (!r.error) feedback('You passed and drew 1 card.', 'bad'); return; }
   if (t.dataset.card) {
-    if (!(view.phase === 'play' && view.cur === myPid)) return;
+    if (!usable(t.dataset.card)) return;
     if (selected === t.dataset.card) { playSelected(); return; }
     selected = t.dataset.card; renderGame(); return;
   }
+  if (t.id === 'powerBtn' && selected) { playSelected(); return; }
   if (t.dataset.slot && selected && G.cardCat(selected) === t.dataset.slot) { playSelected(); return; }
 });
+// can this card be played by me right now?
+function usable(id) {
+  if (!view || !id) return false;
+  const v = view, mine = v.cur === myPid;
+  if (G.cardCat(id) !== 'pow') return v.phase === 'play' && mine;
+  if (v.hand.length < 2) return false; // can't finish on a power card
+  if (G.cardKey(id) === 'I') return (v.phase === 'play' || v.phase === 'answer') && !mine;
+  return v.phase === 'play' && mine;
+}
 async function playSelected() {
   const card = selected; selected = null;
   const r = await doAct('play', { card });
-  if (!r.error) feedback(`You played ${G.cardName(card)}. Now name a footballer.`, 'info');
-  else renderGame();
+  if (r.error) { renderGame(); return; }
+  const k = G.cardKey(card);
+  if (G.cardCat(card) !== 'pow') feedback(`You played ${G.cardName(card)}. Now name a footballer.`, 'info');
+  else if (k === 'I') feedback('You intercepted! Play a card, then name a footballer.', 'good');
+  else feedback(`You played a ${G.cardName(card).toLowerCase()}. Your turn is over.`, 'info');
 }
 $('#answerForm').addEventListener('submit', async e => {
   e.preventDefault();

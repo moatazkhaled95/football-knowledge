@@ -93,21 +93,53 @@ try {
   const benDisabled = await b.$eval('#answerInput', e => e.disabled);
   if (!benDisabled) throw new Error('Ben can answer out of turn');
 
-  let turns = 0, didWrong = false, didRefresh = false, didHostReload = false;
-  while (turns < 60) {
+  let turns = 0, didWrong = false, didRefresh = false, didHostReload = false, didIntercept = false, didRef = false;
+  while (turns < 90) {
     st = await hostState();
     if (st.phase === 'over') break;
     if (st.phase !== 'play') { await sleep(300); continue; }
     const cur = st.players[st.cur];
     const page = pages[cur.name];
+    const pow = (pl, k) => pl.hand.find(c => G.cardCat(c) === 'pow' && G.cardKey(c) === k);
+    const tapPower = async (pg, card) => {
+      await pg.waitForSelector(`#hand .cardbtn.on[data-card="${card}"]`, { timeout: 15000 });
+      await pg.$eval(`#hand [data-card="${card}"]`, el => el.scrollIntoView({ block: 'center', inline: 'center' }));
+      await sleep(150);
+      await pg.click(`#hand [data-card="${card}"]`);
+      await pg.waitForSelector('#powerBtn:not([hidden])', { timeout: 5000 });
+      const label = await pg.$eval('#powerBtn', b => b.textContent);
+      await pg.click('#powerBtn');
+      return label;
+    };
+    // intercept: another player steals this turn
+    const thief = !didIntercept && st.players.find(x => x.id !== cur.id && x.hand.length > 1 && pow(x, 'I'));
+    if (thief) {
+      const label = await tapPower(pages[thief.name], pow(thief, 'I'));
+      await waitText(pages[thief.name], '#banner', "t.startsWith('Your turn')");
+      step(`${thief.name} pressed “${label}” and took the turn`);
+      didIntercept = true; await sleep(400); continue;
+    }
+    // yellow / red card
+    const ref = !didRef && cur.hand.length > 2 && (pow(cur, 'Y') || pow(cur, 'R'));
+    if (ref) {
+      const target = st.players[(st.cur + 1) % st.players.length], before = target.hand.length, n = G.cardKey(ref) === 'Y' ? 2 : 3;
+      const label = await tapPower(page, ref);
+      await sleep(600);
+      const after = (await hostState()).players.find(p => p.id === target.id).hand.length;
+      if (after !== before + n) throw new Error(`power card: ${target.name} ${before} -> ${after}`);
+      step(`${cur.name} pressed “${label}”: ${target.name} drew ${n}`);
+      didRef = true; turns++; continue;
+    }
     // choose a card that keeps the table solvable
     let pick = null, f = null;
     for (const c of cur.hand) {
+      if (G.cardCat(c) === 'pow') continue;
       const t = { ...st.table, [G.cardCat(c)]: c };
       const s = G.solutions(t).filter(x => !st.used.includes(x.id));
       if (s.length) { pick = c; f = s[0]; break; }
     }
-    pick = pick || cur.hand[0];
+    pick = pick || cur.hand.find(c => G.cardCat(c) !== 'pow');
+    if (!pick) { await page.click('#giveUp'); console.log(`  ${cur.name} only has power cards, passes`); turns++; await sleep(400); continue; }
     await page.waitForSelector('#hand.can', { timeout: 15000 });
     await page.waitForSelector(`#hand [data-card="${pick}"]`, { timeout: 15000 });
     await page.$eval(`#hand [data-card="${pick}"]`, el => el.scrollIntoView({ block: 'center', inline: 'center' }));

@@ -9,14 +9,16 @@ const check = (st, label) => {
 const bestCard = (st, p) => {
   // pick a card that leaves a solvable table, if any
   for (const c of p.hand) {
+    if (G.cardCat(c) === 'pow') continue;
     const t = { ...st.table, [G.cardCat(c)]: c };
     const s = G.solutions(t).filter(f => !st.used.includes(f.id));
     if (s.length) return { c, f: s[0] };
   }
-  return { c: p.hand[0], f: null };
+  return { c: p.hand.find(c => G.cardCat(c) !== 'pow') || null, f: null };
 };
+const expectFail = fn => { try { fn(); } catch (e) { if (e instanceof G.GameError) return; throw e; } throw new Error('illegal move was allowed'); };
 
-let games = 0, turnsTotal = 0, stats = { correct: 0, wrong: 0, timeout: 0, pass: 0 };
+let games = 0, turnsTotal = 0, stats = { correct: 0, wrong: 0, timeout: 0, pass: 0, yellow: 0, red: 0, intercept: 0 };
 for (let g = 0; g < 300; g++) {
   const nPlayers = 2 + (g % 7);
   const { st, player: host } = G.newGame(G.roomCode(), 'Host');
@@ -35,10 +37,32 @@ for (let g = 0; g < 300; g++) {
     turns++; now += 1000;
     const p = st.players.find(x => x.id === st.players[st.cur].id);
     const roll = Math.random();
-    if (roll < 0.05) { now = st.deadline + 1; G.tick(st, now); stats.timeout++; }
+    const interceptor = st.players.find(x => x.id !== p.id && x.hand.length > 1 && x.hand.some(c => c === c && G.cardCat(c) === 'pow' && G.cardKey(c) === 'I'));
+    const card = (pl, k) => pl.hand.find(c => G.cardCat(c) === 'pow' && G.cardKey(c) === k);
+    // power cards that must be refused
+    if (card(p, 'I')) expectFail(() => G.play(st, p, card(p, 'I'), now)); // own turn
+    if (p.hand.length === 1 && G.cardCat(p.hand[0]) === 'pow') expectFail(() => G.play(st, p, p.hand[0], now)); // last card
+    const other = st.players.find(x => x.id !== p.id);
+    if (card(other, 'Y') && other.hand.length > 1) expectFail(() => G.play(st, other, card(other, 'Y'), now)); // not their turn
+    if (interceptor && roll < 0.15) {
+      G.play(st, interceptor, card(interceptor, 'I'), now);
+      if (st.players[st.cur].id !== interceptor.id || st.phase !== 'play') throw new Error('intercept failed');
+      stats.intercept++;
+    } else if (p.hand.length > 1 && (card(p, 'Y') || card(p, 'R')) && roll < 0.5) {
+      const c = card(p, 'Y') || card(p, 'R'), n = G.cardKey(c) === 'Y' ? 2 : 3;
+      const target = st.players[(st.cur + 1) % st.players.length], before = target.hand.length;
+      G.play(st, p, c, now);
+      if (st.phase !== 'over') {
+        if (target.hand.length !== before + n) throw new Error('power draw wrong');
+        if (st.players[st.cur].id !== target.id) throw new Error('turn did not pass to target');
+      }
+      stats[n === 2 ? 'yellow' : 'red']++;
+    }
+    else if (roll < 0.05) { now = st.deadline + 1; G.tick(st, now); stats.timeout++; }
     else if (roll < 0.08) { G.giveUp(st, p, now); stats.pass++; }
     else {
       const { c, f } = bestCard(st, p);
+      if (!c) { G.giveUp(st, p, now); stats.pass++; check(st, 'pass'); continue; }
       G.play(st, p, c, now);
       // wrong-play attempts must be rejected
       try { G.play(st, p, p.hand[0] || c, now); throw new Error('double play allowed'); } catch (e) { if (!(e instanceof G.GameError)) throw e; }

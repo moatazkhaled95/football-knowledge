@@ -3,18 +3,24 @@
 
 /* ====================== CARD DECK (configurable) ====================== */
 // Exactly three categories. Add cards by adding keys to a category below.
+// "pow" (power cards) is not a table category: power cards are actions and never go on a slot.
 export const CATS = {
   in:  { label: 'Played In' },
   pos: { label: 'Position' },
   nat: { label: 'Nationality' },
+  pow: { label: 'Power' },
 };
 export const COUNTRIES = { EN:'England', ES:'Spain', IT:'Italy', DE:'Germany', FR:'France', PT:'Portugal', NL:'Netherlands', TR:'Turkey', SA:'Saudi Arabia', US:'USA' };
+export const CITIES = { LON:'London', MAN:'Manchester', LIV:'Liverpool', MAD:'Madrid', BCN:'Barcelona', MIL:'Milan', TUR:'Turin', ROM:'Rome', MUN:'Munich', PAR:'Paris', LIS:'Lisbon', IST:'Istanbul' };
 export const POSITIONS = {
   GK:'Goalkeeper', CB:'Centre-back', RB:'Right-back', LB:'Left-back', DM:'Defensive midfielder', CM:'Central midfielder',
   AM:'Attacking midfielder', RW:'Right winger', LW:'Left winger', ST:'Striker',
   K:'Captain', W:'World Cup Winner', E:'Euro Winner', A:'Copa América Winner', L:'League Title Winner', C:'Cup Winner',
+  RET:'Retired', O30:'Over 30',
 };
-export const SPECIAL_POS = { K:'Captained a club or their national team', W:'In a World Cup-winning squad', E:'In a European Championship-winning squad', A:'In a Copa América-winning squad', L:'Won a top-flight national league title', C:'Won a main national cup (FA Cup, Copa del Rey, Coppa Italia, DFB-Pokal…)' };
+export const SPECIAL_POS = { K:'Captained a club or their national team', W:'In a World Cup-winning squad', E:'In a European Championship-winning squad', A:'In a Copa América-winning squad', L:'Won a top-flight national league title', C:'Won a main national cup (FA Cup, Copa del Rey, Coppa Italia, DFB-Pokal…)', RET:'Has retired from playing', O30:'Is 30 or older today' };
+export const POWERS = { Y:'Yellow Card', R:'Red Card', I:'Intercept' };
+export const POWER_TEXT = { Y:'The next player draws 2 cards. Ends your turn.', R:'The next player draws 3 cards. Ends your turn.', I:'Play during someone else’s turn to take over and play instead of them.' };
 export const isSpecial = k => Object.prototype.hasOwnProperty.call(SPECIAL_POS, k);
 export const NATS = {
   BRA:'Brazilian', ARG:'Argentinian', FRA:'French', ENG:'English', ESP:'Spanish', GER:'German', POR:'Portuguese', NED:'Dutch',
@@ -29,11 +35,15 @@ export const NATS = {
 export const DECK = [
   ...['EN','ES','IT','DE','FR'].map(k => ['in', k, 3]),
   ...['PT','NL','TR','SA','US'].map(k => ['in', k, 2]),
+  ...['LON','MAD','MIL'].map(k => ['in', k, 2]),
+  ...['MAN','LIV','BCN','TUR','ROM','MUN','PAR','LIS','IST'].map(k => ['in', k, 1]),
   ...['GK','CB','RB','LB','DM','CM','AM','RW','LW','ST'].map(k => ['pos', k, 2]),
-  ...['K','W','E','A','L','C'].map(k => ['pos', k, 2]),
+  ...['K','W','E','A','L','C','RET','O30'].map(k => ['pos', k, 2]),
   ...['BRA','ARG','FRA','ENG','ESP','GER','POR','NED','ITA'].map(k => ['nat', k, 3]),
   ...['BEL','URU','CRO','EGY','MAR'].map(k => ['nat', k, 2]),
+  ['pow', 'Y', 4], ['pow', 'R', 2], ['pow', 'I', 3],
 ];
+export const DECK_SIZE = DECK.reduce((s, d) => s + d[2], 0);
 export const HAND_SIZE = 7;
 
 /* ====================== FOOTBALLER DATABASE ====================== */
@@ -472,6 +482,441 @@ const NO_CUP = new Set(['Rio Ferdinand','Nemanja Vidić','Javier Hernández','Di
 for (const set of [NO_LEAGUE, NO_CUP]) for (const n of set) if (!PLAYERS.some(p => p.name === n)) throw new Error('Unknown player in honours list: ' + n);
 for (const p of PLAYERS) { if (!NO_LEAGUE.has(p.name)) p.hon.add('L'); if (!NO_CUP.has(p.name)) p.hon.add('C'); }
 
+// name | date of birth (YYYY or YYYY-MM-DD) | cities played club football in | R = retired
+// Cities: LON London, MAN Manchester, LIV Liverpool, MAD Madrid, BCN Barcelona, MIL Milan, TUR Turin, ROM Rome, MUN Munich, PAR Paris, LIS Lisbon, IST Istanbul
+const BIO = `
+Cristiano Ronaldo|1985-02-05|MAN MAD TUR LIS|
+Wayne Rooney|1985-10-24|MAN LIV|R
+Paul Scholes|1974|MAN|R
+Ryan Giggs|1973|MAN|R
+David Beckham|1975|MAN MAD MIL PAR|R
+Rio Ferdinand|1978|LON MAN|R
+Nemanja Vidić|1981|MAN MIL|R
+Patrice Evra|1981|MAN TUR LON|R
+Edwin van der Sar|1970|MAN TUR LON|R
+Anderson|1988|MAN|R
+Ruud van Nistelrooy|1976|MAN MAD|R
+Robin van Persie|1983|LON MAN IST|R
+Bruno Fernandes|1994-09-08|MAN LIS|
+Marcus Rashford|1997-10-31|MAN BCN|
+Ángel Di María|1988-02-14|MAD MAN PAR TUR LIS|
+Zlatan Ibrahimović|1981|TUR MIL BCN PAR MAN|R
+Paul Pogba|1993-03-15|MAN TUR|
+Romelu Lukaku|1993-05-13|LON LIV MAN MIL ROM|
+David de Gea|1990-11-07|MAD MAN|
+Juan Mata|1988-04-28|LON MAN IST|
+Radamel Falcao|1986-02-10|MAD MAN LON IST|
+Casemiro|1992-02-23|MAD MAN|
+Raphaël Varane|1993|MAD MAN|R
+Lisandro Martínez|1998-01-18|MAN|
+Alexis Sánchez|1988-12-19|BCN LON MAN MIL|
+Henrikh Mkhitaryan|1989-01-21|MAN LON ROM MIL|
+Edinson Cavani|1987-02-14|PAR MAN|
+Shinji Kagawa|1989-03-17|MAN|
+Javier Hernández|1988-06-01|MAN MAD LON|
+Diego Forlán|1979|MAN MAD MIL|R
+Gerard Piqué|1987|MAN BCN|R
+Carlos Tevez|1984|LON MAN TUR|R
+Owen Hargreaves|1981|MUN MAN|R
+Dimitar Berbatov|1981|LON MAN|R
+Michael Owen|1979|LIV MAD MAN|R
+Mesut Özil|1988|MAD LON IST|R
+Sergio Agüero|1988|MAD MAN BCN|R
+Kevin De Bruyne|1991-06-28|LON MAN|
+David Silva|1986|MAN|R
+Yaya Touré|1983|BCN MAN|R
+Vincent Kompany|1986|MAN|R
+Erling Haaland|2000-07-21||
+Rodri|1996-06-22|MAD MAN|
+Bernardo Silva|1994-08-10|MAN LIS|
+Riyad Mahrez|1991-02-21|MAN|
+Phil Foden|2000-05-28|MAN|
+Kyle Walker|1990-05-28|LON MAN MIL|
+Ederson|1993-08-17|MAN LIS IST|
+İlkay Gündoğan|1990-10-24|MAN BCN IST|
+Leroy Sané|1996-01-11|MAN MUN IST|
+Raheem Sterling|1994-12-08|LIV MAN LON|
+Gabriel Jesus|1997-04-03|MAN LON|
+Julián Álvarez|2000-01-31|MAN MAD|
+Samir Nasri|1987|LON MAN|R
+Edin Džeko|1986-03-17|MAN ROM MIL IST|
+Mario Balotelli|1990-08-12|MIL MAN LIV|
+Emmanuel Adebayor|1984|LON MAN MAD IST|R
+Nicolas Anelka|1979|PAR LON MAD LIV MAN IST TUR|R
+Rúben Dias|1997-05-14|MAN LIS|
+Joško Gvardiol|2002-01-23|MAN|
+Jack Grealish|1995-09-10|MAN LIV|
+Frank Lampard|1978|LON MAN|R
+Mohamed Salah|1992-06-15|LON ROM LIV|
+Virgil van Dijk|1991-07-08|LIV|
+Steven Gerrard|1980|LIV|R
+Fernando Torres|1984|MAD LIV LON MIL|R
+Luis Suárez|1987-01-24|LIV BCN MAD|
+Sadio Mané|1992-04-10|LIV MUN|
+Roberto Firmino|1991-10-02|LIV|
+Alisson|1992-10-02|ROM LIV|
+Trent Alexander-Arnold|1998-10-07|LIV MAD|
+Xabi Alonso|1981|LIV MAD MUN|R
+Philippe Coutinho|1992-06-12|MIL LIV BCN MUN|
+Javier Mascherano|1984|LON LIV BCN|R
+Dirk Kuyt|1980|LIV IST|R
+Jamie Carragher|1978|LIV|R
+Fabinho|1993-10-23|LIV|
+Jordan Henderson|1990-06-17|LIV LON|
+Andrew Robertson|1994-03-11|LIV|
+Darwin Núñez|1999-06-24|LIV LIS|
+Luis Díaz|1997-01-13|LIV MUN|
+Alexis Mac Allister|1998-12-24|LIV|
+Florian Wirtz|2003-05-03|LIV|
+Emre Can|1994-01-12|MUN LIV TUR|
+Xherdan Shaqiri|1991-10-10|MUN MIL LIV|
+Georginio Wijnaldum|1990-11-11|LIV PAR ROM|
+Thierry Henry|1977|TUR LON BCN|R
+Dennis Bergkamp|1969|MIL LON|R
+Patrick Vieira|1976|MIL LON TUR MAN|R
+Robert Pirès|1973|LON|R
+Cesc Fàbregas|1987|LON BCN|R
+Sol Campbell|1974|LON|R
+Ashley Cole|1980|LON ROM|R
+Bukayo Saka|2001-09-05|LON|
+Martin Ødegaard|1998-12-17|MAD LON|
+Declan Rice|1999-01-14|LON|
+William Saliba|2001-03-24|LON|
+Pierre-Emerick Aubameyang|1989-06-18|LON BCN|
+Santi Cazorla|1984-12-13|LON|
+Olivier Giroud|1986-09-30|LON MIL|
+Lukas Podolski|1985-06-04|MUN LON MIL IST|
+Per Mertesacker|1984|LON|R
+Emmanuel Petit|1970|LON BCN|R
+Kai Havertz|1999-06-11|LON|
+Granit Xhaka|1992-09-27|LON|
+Gabriel Martinelli|2001-06-18|LON|
+Jorginho|1991-12-20|LON|
+Thomas Partey|1993-06-13|MAD LON|
+Petr Čech|1982|LON|R
+Jens Lehmann|1969|MIL LON|R
+Marc Overmars|1973|LON BCN|R
+Kolo Touré|1981|LON MAN LIV|R
+Didier Drogba|1978|LON IST|R
+John Terry|1980|LON|R
+Eden Hazard|1991|LON MAD|R
+N'Golo Kanté|1991-03-29|LON|
+Michael Essien|1982|LON MAD MIL|R
+Claude Makélélé|1973|MAD LON PAR|R
+Arjen Robben|1984|LON MAD MUN|R
+Willian|1988-08-09|LON|
+Diego Costa|1988-10-07|MAD LON|
+Thibaut Courtois|1992-05-11|MAD LON|
+César Azpilicueta|1989-08-28|LON MAD|
+Andriy Shevchenko|1976|MIL LON|R
+Hernán Crespo|1975|MIL ROM LON|R
+Ricardo Carvalho|1978|LON MAD|R
+Gianfranco Zola|1966|LON|R
+Thiago Silva|1984-09-22|MIL PAR LON|
+Cole Palmer|2002-05-06|MAN LON|
+Enzo Fernández|2001-01-17|LON LIS|
+Mason Mount|1999-01-10|LON MAN|
+Álvaro Morata|1992-10-23|MAD TUR LON MIL IST|
+Gonzalo Higuaín|1987|MAD TUR MIL LON|R
+Christian Pulisic|1998-09-18|LON MIL|
+Antonio Rüdiger|1993-03-03|ROM LON MAD|
+Hakim Ziyech|1993-03-19|LON IST|
+Achraf Hakimi|1998-11-04|MAD MIL PAR|
+Harry Kane|1993-07-28|LON MUN|
+Son Heung-min|1992-07-08|LON|
+Gareth Bale|1989|LON MAD|R
+Luka Modrić|1985-09-09|LON MAD MIL|
+Christian Eriksen|1992-02-14|LON MIL MAN|
+Hugo Lloris|1986-12-26|LON|
+Jürgen Klinsmann|1964|MIL LON MUN|R
+Rafael van der Vaart|1983|MAD LON|R
+Zinedine Zidane|1972|TUR MAD|R
+Ronaldo Nazário|1976|BCN MIL MAD|R
+Luís Figo|1972|LIS BCN MAD MIL|R
+Raúl|1977|MAD|R
+Iker Casillas|1981|MAD|R
+Sergio Ramos|1986-03-30|MAD PAR|
+Karim Benzema|1987-12-19|MAD|
+Kaká|1982|MIL MAD|R
+Roberto Carlos|1973|MIL MAD IST|R
+Fabio Cannavaro|1973|MIL TUR MAD|R
+Toni Kroos|1990|MUN MAD|R
+Marcelo|1988|MAD|R
+Vinícius Júnior|2000-07-12|MAD|
+Jude Bellingham|2003-06-29|MAD|
+Kylian Mbappé|1998-12-20|PAR MAD|
+Federico Valverde|1998-07-22|MAD|
+Wesley Sneijder|1984|MAD MIL IST|R
+Clarence Seedorf|1976|MAD MIL|R
+Fernando Hierro|1968|MAD|R
+Fernando Redondo|1969|MAD MIL|R
+Dani Carvajal|1992-01-11|MAD|
+James Rodríguez|1991-07-12|MAD MUN LIV|
+Éder Militão|1998-01-18|MAD|
+Rodrygo|2001-01-09|MAD|
+Aurélien Tchouaméni|2000-01-27|MAD|
+Eduardo Camavinga|2002-11-10|MAD|
+Lionel Messi|1987-06-24|BCN PAR|
+Xavi|1980|BCN|R
+Andrés Iniesta|1984|BCN|R
+Carles Puyol|1978|BCN|R
+Sergio Busquets|1988|BCN|R
+Neymar|1992-02-05|BCN PAR|
+Ronaldinho|1980|PAR BCN MIL|R
+Rivaldo|1972|BCN MIL|R
+Samuel Eto'o|1981|MAD BCN MIL LON LIV IST|R
+Johan Cruyff|1947|BCN|R
+Hristo Stoichkov|1966|BCN|R
+Ronald Koeman|1963|BCN|R
+Pep Guardiola|1971|BCN ROM|R
+Patrick Kluivert|1976|MIL BCN|R
+Dani Alves|1983|BCN TUR PAR|R
+Ivan Rakitić|1988|BCN|R
+Antoine Griezmann|1991-03-21|MAD BCN|
+Ousmane Dembélé|1997-05-15|BCN PAR|
+Frenkie de Jong|1997-05-12|BCN|
+Robert Lewandowski|1988-08-21|MUN BCN|
+Pedri|2002-11-25|BCN|
+Lamine Yamal|2007-07-13|BCN|
+Raphinha|1996-12-14|BCN LIS|
+Marc-André ter Stegen|1992-04-30|BCN|
+Jordi Alba|1989|BCN|R
+David Villa|1981|BCN MAD|R
+Gary Lineker|1960|BCN LON LIV|R
+Diego Maradona|1960|BCN|R
+Romário|1966|BCN|R
+Edgar Davids|1973|MIL TUR BCN LON|R
+Jules Koundé|1998-11-12|BCN|
+Eric Abidal|1979|BCN|R
+Seydou Keita|1980|BCN|R
+Diego Godín|1986|MAD MIL|R
+Koke|1992-01-08|MAD|
+Jan Oblak|1993-01-07|MAD LIS|
+Diego Simeone|1970|MAD MIL ROM|R
+Christian Vieri|1973|TUR MAD MIL|R
+João Félix|1999-11-10|MAD LON BCN MIL LIS|
+Arda Turan|1987|MAD BCN IST|R
+Thomas Müller|1989-09-13|MUN|
+Manuel Neuer|1986-03-27|MUN|
+Philipp Lahm|1983|MUN|R
+Bastian Schweinsteiger|1984|MUN MAN|R
+Franck Ribéry|1983|MUN IST|R
+Joshua Kimmich|1995-02-08|MUN|
+Alphonso Davies|2000-11-02|MUN|
+David Alaba|1992-06-24|MUN MAD|
+Oliver Kahn|1969|MUN|R
+Lothar Matthäus|1961|MUN MIL|R
+Gerd Müller|1945|MUN|R
+Franz Beckenbauer|1945|MUN|R
+Michael Ballack|1976|MUN LON|R
+Kingsley Coman|1996-06-13|PAR TUR MUN|
+Mario Götze|1992-06-03|MUN|
+Mario Mandžukić|1986|MUN MAD TUR MIL|R
+Thiago Alcântara|1991|BCN MUN LIV|R
+Javi Martínez|1988-09-02|MUN|
+Luca Toni|1977|MUN ROM TUR|R
+Leon Goretzka|1995-02-06|MUN|
+Michael Olise|2001-12-12|LON MUN|
+Marco Reus|1989-05-31||
+Mats Hummels|1988|MUN ROM|R
+Jadon Sancho|2000-03-25|MAN LON|
+Nuri Şahin|1988|MAD LIV|R
+Ciro Immobile|1990-02-20|TUR ROM IST|
+Karl-Heinz Riedle|1965|LIV ROM|R
+Andreas Möller|1967|TUR|R
+Paulo Sousa|1970|TUR MIL LIS|R
+Jürgen Kohler|1965|MUN TUR|R
+Gianluigi Buffon|1978|TUR PAR|R
+Alessandro Del Piero|1974|TUR|R
+Pavel Nedvěd|1972|TUR ROM|R
+Andrea Pirlo|1979|MIL TUR|R
+Giorgio Chiellini|1984|TUR|R
+Leonardo Bonucci|1987|MIL TUR IST|R
+Paulo Dybala|1993-11-15|TUR ROM|
+David Trezeguet|1977|TUR|R
+Filippo Inzaghi|1973|TUR MIL|R
+Arturo Vidal|1987-05-22|TUR MUN BCN MIL|
+Claudio Marchisio|1986|TUR|R
+Gianluca Vialli|1964|TUR LON|R
+Michel Platini|1955|TUR|R
+Roberto Baggio|1967|TUR MIL|R
+Dušan Vlahović|2000-01-28|TUR|
+Matthijs de Ligt|1999-08-12|TUR MUN MAN|
+Wojciech Szczęsny|1990-04-18|LON ROM TUR BCN|
+Federico Chiesa|1997-10-25|TUR LIV|
+Paolo Maldini|1968|MIL|R
+Franco Baresi|1960|MIL|R
+Marco van Basten|1964|MIL|R
+Ruud Gullit|1962|MIL LON|R
+Frank Rijkaard|1962|MIL|R
+Gennaro Gattuso|1978|MIL|R
+Alessandro Nesta|1976|ROM MIL|R
+Rafael Leão|1999-06-10|MIL LIS|
+Theo Hernández|1997-10-06|MAD MIL|
+Mike Maignan|1995-07-03|MIL|
+George Weah|1966|PAR MIL LON MAN|R
+Dida|1973|MIL|R
+Cafu|1970|ROM MIL|R
+Alexandre Pato|1989-09-02|MIL LON|
+Robinho|1984|MAD MAN MIL IST|R
+Hakan Çalhanoğlu|1994-02-08|MIL|
+Javier Zanetti|1973|MIL|R
+Diego Milito|1979|MIL|R
+Lautaro Martínez|1997-08-22|MIL|
+Júlio César|1979|MIL LIS LON|R
+Maicon|1981|MIL MAN ROM|R
+Lúcio|1978|MUN MIL TUR|R
+Esteban Cambiasso|1980|MAD MIL|R
+Walter Samuel|1978|ROM MAD MIL|R
+Nicolò Barella|1997-02-07|MIL|
+Marcus Thuram|1997-08-06|MIL|
+Marco Verratti|1992-11-05|PAR|
+Marquinhos|1994-05-14|ROM PAR|
+Gianluigi Donnarumma|1999-02-25|MIL PAR MAN|
+Khvicha Kvaratskhelia|2001-02-12|PAR|
+Vitinha|2000-02-13|PAR|
+Keylor Navas|1986-12-15|MAD PAR|
+Javier Pastore|1989-06-20|PAR ROM|
+Pauleta|1973|PAR|R
+Dries Mertens|1987|IST|R
+Marek Hamšík|1987|||R
+Lorenzo Insigne|1991-06-04||
+Kalidou Koulibaly|1991-06-20|LON|
+Victor Osimhen|1998-12-29|IST|
+Scott McTominay|1996-12-08|MAN|
+Pepe Reina|1982|BCN LIV MUN MIL ROM|R
+Raúl Albiol|1985-09-04|MAD|
+Francesco Totti|1976|ROM|R
+Daniele De Rossi|1983|ROM|R
+Gabriel Batistuta|1969|ROM MIL|R
+Miralem Pjanić|1990-04-02|ROM TUR BCN IST|
+Mehdi Benatia|1987|ROM MUN TUR|R
+Fabien Barthez|1971|MAN|R
+Didier Deschamps|1968|TUR LON|R
+Marcel Desailly|1968|MIL LON|R
+Lilian Thuram|1972|TUR BCN|R
+Dimitri Payet|1987-03-29|LON|
+Ludovic Giuly|1976|BCN ROM PAR|R
+Thomas Lemar|1995-11-12|MAD|
+Deco|1977|BCN LON|R
+Nani|1986|LIS MAN ROM IST|R
+Pepe|1983|MAD IST|R
+João Cancelo|1994-05-27|LIS MIL TUR MAN MUN BCN|
+Diogo Jota|1996-12-04|LIV|
+Kieran Trippier|1990-09-19|LON MAD|
+Steve McManaman|1972|LIV MAD MAN|R
+Dani Olmo|1998-05-07|BCN|
+Mohamed Elneny|1992-07-11|LON IST|
+Omar Marmoush|1999-02-07|MAN|
+Mido|1983|ROM LON|R
+Sofyan Amrabat|1996-08-21|MAN IST|
+Yassine Bounou|1991-04-05||
+Noussair Mazraoui|1997-11-14|MUN MAN|
+Brahim Díaz|1999-08-03|MAN MAD MIL|
+Youssef En-Nesyri|1997-06-01|IST|
+Jan Vertonghen|1987|LON LIS|R
+Toby Alderweireld|1989|MAD LON|R
+Marouane Fellaini|1987|LIV MAN|R
+Axel Witsel|1989-01-12|MAD LIS|
+Leandro Trossard|1994-12-04|LON|
+Youri Tielemans|1997-05-07||
+Davor Šuker|1968|MAD LON|R
+Mateo Kovačić|1994-05-06|MIL MAD LON MAN|
+Ivan Perišić|1989-02-02|MIL MUN LON|
+Dejan Lovren|1989-07-05|LIV|
+Rodrigo Bentancur|1997-06-25|TUR LON|
+Ronald Araújo|1999-03-07|BCN|
+Memphis Depay|1994-02-13|MAN BCN MAD|
+Denzel Dumfries|1996-04-18|MIL|
+Cody Gakpo|1999-05-07|LIV|
+Ryan Gravenberch|2002-05-16|MUN LIV|
+Jaap Stam|1972|MAN MIL ROM|R
+Phillip Cocu|1970|BCN|R
+Mark van Bommel|1977|BCN MUN MIL|R
+Giovanni van Bronckhorst|1975|LON BCN|R
+Marco Materazzi|1973|LIV MIL|R
+Gianluca Zambrotta|1977|TUR BCN MIL|R
+Riccardo Calafiori|2002-05-19|ROM LON|
+Sandro Tonali|2000-05-08|MIL|
+Pedro|1987-07-28|BCN LON ROM|
+Marco Asensio|1996-01-21|MAD PAR IST|
+Isco|1992-04-21|MAD|
+Fernando Morientes|1976|MAD LIV|R
+Fernando Llorente|1985|TUR LON|R
+Mikel Arteta|1982|PAR LON LIV|R
+Álvaro Arbeloa|1983|MAD LIV|R
+Jesús Navas|1985|MAN|R
+Jérôme Boateng|1988-09-03|MAN MUN|
+Miroslav Klose|1978|MUN ROM|R
+André Schürrle|1990|LON|R
+Timo Werner|1996-03-06|LON|
+Serge Gnabry|1995-07-14|LON MUN|
+Jamal Musiala|2003-02-26|MUN|
+Benjamin Pavard|1996-03-28|MUN MIL|
+Lucas Hernández|1996-02-14|MAD MUN PAR|
+Blaise Matuidi|1987|PAR TUR|R
+Adrien Rabiot|1995-04-03|PAR TUR MIL|
+Laurent Koscielny|1985|LON|R
+Mathieu Flamini|1984|LON MIL|R
+Gaël Clichy|1985|LON MAN IST|R
+Bacary Sagna|1983|LON MAN|R
+Éric Cantona|1966|MAN|R
+Laurent Blanc|1965|BCN MIL MAN|R
+Youri Djorkaeff|1968|PAR MIL|R
+Joe Cole|1981|LON LIV|R
+Peter Crouch|1981|LIV LON|R
+Ashley Young|1985-07-09|MAN MIL LIV|
+Paul Gascoigne|1967|LON ROM|R
+David Platt|1966|TUR LON|R
+Glenn Hoddle|1957|LON|R
+Chris Waddle|1960|LON|R
+Mark Hughes|1963|MAN BCN MUN LON|R
+Ian Rush|1961|LIV TUR|R
+Juan Sebastián Verón|1975|MAN LON MIL ROM|R
+Gabriel Heinze|1978|PAR MAN MAD ROM|R
+Martín Demichelis|1980|MUN MAN|R
+Mauro Icardi|1993-02-19|MIL PAR IST|
+Alejandro Garnacho|2004-07-01|MAN LON|
+Pablo Zabaleta|1985|BCN MAN LON|R
+Juan Román Riquelme|1978|BCN|R
+Emiliano Martínez|1992-09-02|LON|
+Cristian Romero|1998-04-27|LON|
+Rodrigo De Paul|1994-05-24|MAD|
+Nahuel Molina|1998-04-06|MAD|
+Leandro Paredes|1994-06-29|ROM PAR TUR|
+Lucas Moura|1992-08-13|PAR LON|
+Oscar|1991-09-09|LON|
+Ramires|1987|LON LIS|R
+David Luiz|1987-04-22|LON PAR LIS|
+Fernandinho|1985-05-04|MAN|
+Douglas Costa|1990-09-14|MUN TUR|
+Alex Sandro|1991-01-26|TUR|
+Antony|2000-02-24|MAN|
+Richarlison|1997-05-10|LIV LON|
+Adriano|1982|MIL ROM|R
+Gilberto Silva|1976|LON|R
+Zé Roberto|1974|MAD MUN|R
+Giovane Élber|1972|MUN|R
+Peter Schmeichel|1963|MAN LIS|R
+`;
+const bio = new Map(BIO.trim().split('\n').map(l => { const [n, b, c, r] = l.split('|').map(s => (s || '').trim()); return [n, { b, c, r }]; }));
+for (const p of PLAYERS) {
+  const x = bio.get(p.name);
+  if (!x) throw new Error('No birth date / cities for ' + p.name);
+  const [y, m = '07', d = '01'] = x.b.split('-');
+  p.born = Date.UTC(+y, +m - 1, +d);
+  p.cities = new Set(x.c.split(' ').filter(Boolean));
+  p.retired = x.r === 'R';
+  for (const c of p.cities) if (!CITIES[c]) throw new Error(`Unknown city ${c} for ${p.name}`);
+}
+for (const n of bio.keys()) if (!PLAYERS.some(p => p.name === n)) throw new Error('Unknown player in BIO: ' + n);
+export function ageOf(p, now = Date.now()) {
+  const b = new Date(p.born), t = new Date(now);
+  let a = t.getUTCFullYear() - b.getUTCFullYear();
+  if (t.getUTCMonth() < b.getUTCMonth() || (t.getUTCMonth() === b.getUTCMonth() && t.getUTCDate() < b.getUTCDate())) a--;
+  return a;
+}
+
 /* ====================== NAME MATCHING ====================== */
 export function norm(s) {
   return String(s).toLowerCase().replace(/ø/g, 'o').replace(/æ/g, 'ae').replace(/ß/g, 'ss').replace(/ı/g, 'i').replace(/ł/g, 'l').replace(/đ/g, 'd')
@@ -526,18 +971,23 @@ export const cardCat = id => id.split('.')[0];
 export const cardKey = id => id.split('.')[1];
 export function cardName(id) {
   const c = cardCat(id), k = cardKey(id);
-  return c === 'in' ? COUNTRIES[k] : c === 'pos' ? POSITIONS[k] : NATS[k];
+  return c === 'in' ? (COUNTRIES[k] || CITIES[k]) : c === 'pos' ? POSITIONS[k] : c === 'pow' ? POWERS[k] : NATS[k];
 }
-export function fits(id, p) {
+export const isCity = id => cardCat(id) === 'in' && !!CITIES[cardKey(id)];
+export function fits(id, p, now = Date.now()) {
   const c = cardCat(id), k = cardKey(id);
-  if (c === 'in') return p.countries.has(k);
+  if (c === 'in') return p.countries.has(k) || p.cities.has(k);
   if (c === 'nat') return p.nat === k;
+  if (k === 'RET') return p.retired;
+  if (k === 'O30') return ageOf(p, now) >= 30;
   if (isSpecial(k)) return p.hon.has(k);
   return p.pos.has(k);
 }
-export function whyNot(id, p) {
+export function whyNot(id, p, now = Date.now()) {
   const c = cardCat(id), k = cardKey(id);
-  if (c === 'in') return `never played in ${COUNTRIES[k]}`;
+  if (c === 'in') return CITIES[k] ? `never played for a club in ${CITIES[k]}` : `never played in ${COUNTRIES[k]}`;
+  if (k === 'RET') return `hasn't retired`;
+  if (k === 'O30') return `is only ${ageOf(p, now)}`;
   if (c === 'nat') return `is ${NATS[p.nat] || p.nat}, not ${NATS[k]}`;
   if (k === 'K') return `was never a regular captain`;
   if (k === 'W') return `never won the World Cup`;
@@ -639,18 +1089,45 @@ function nextTurn(st, now, fromIndex = st.cur) {
 function penalty(st, p, n, kind, text, now, extra = {}) {
   const got = draw(st, p, n);
   log(st, { kind, pid: p.id, name: p.name, draw: got, table: { ...st.table }, ...extra });
-  if (got < n) {
-    // every card is already in someone's hand: the game can't go on, fewest cards wins
-    const best = st.players.reduce((a, b) => (b.hand.length < a.hand.length ? b : a));
-    st.phase = 'over'; st.winnerId = best.id; st.deadline = null;
-    emit(st, { kind: 'win', pid: best.id, text: `The draw pile is empty. ${best.name} wins with the fewest cards (${best.hand.length}).` });
+  if (got < n) { endFewest(st); return; }
+  emit(st, { kind, pid: p.id, text: `${text} ${p.name} draws ${got} card${got === 1 ? '' : 's'}.`, bad: true });
+  nextTurn(st, now, idx(st, p));
+}
+// every card is already in someone's hand: the game can't go on, fewest cards wins
+function endFewest(st) {
+  const best = st.players.reduce((a, b) => (b.hand.length < a.hand.length ? b : a));
+  st.phase = 'over'; st.winnerId = best.id; st.deadline = null;
+  emit(st, { kind: 'win', pid: best.id, text: `The draw pile is empty. ${best.name} wins with the fewest cards (${best.hand.length}).` });
+}
+
+function playPower(st, p, cardId, now) {
+  const k = cardKey(cardId), i = p.hand.indexOf(cardId);
+  if (i < 0) fail('That card isn’t in your hand.');
+  if (p.hand.length === 1) fail('You can’t finish on a power card. Play a category card, or pass.');
+  const cur = st.players[st.cur];
+  if (k === 'I') {
+    if (st.phase !== 'play' && st.phase !== 'answer') fail('You can only intercept during someone else’s turn.');
+    if (cur.id === p.id) fail('You can’t intercept your own turn.');
+    p.hand.splice(i, 1); st.discard.push(cardId);
+    log(st, { kind: 'intercept', pid: p.id, name: p.name, target: cur.name, table: { ...st.table } });
+    emit(st, { kind: 'intercept', pid: p.id, text: `${p.name} intercepted ${cur.name} and plays instead!`, bad: true });
+    st.cur = idx(st, p); st.phase = 'play'; st.deadline = now + st.settings.turnSecs * 1000;
     return;
   }
-  emit(st, { kind, pid: p.id, text: `${text} ${p.name} draws ${got} card${got === 1 ? '' : 's'}.`, bad: true });
+  if (st.phase !== 'play') fail(st.phase === 'answer' ? 'You already played a card. Now name a footballer.' : 'You can’t play that right now.');
+  if (cur.id !== p.id) fail('It’s not your turn.');
+  const n = k === 'Y' ? 2 : 3;
+  const target = st.players[(st.cur + 1) % st.players.length];
+  p.hand.splice(i, 1); st.discard.push(cardId);
+  const got = draw(st, target, n);
+  log(st, { kind: k === 'Y' ? 'yellow' : 'red', pid: p.id, name: p.name, target: target.name, draw: got, table: { ...st.table } });
+  if (got < n) { endFewest(st); return; }
+  emit(st, { kind: k === 'Y' ? 'yellow' : 'red', pid: p.id, text: `${p.name} showed ${target.name} a ${POWERS[k].toLowerCase()}. ${target.name} draws ${got}.`, bad: true });
   nextTurn(st, now, idx(st, p));
 }
 
 export function play(st, p, cardId, now = Date.now()) {
+  if (cardCat(cardId) === 'pow') return playPower(st, p, cardId, now);
   if (st.phase !== 'play') fail(st.phase === 'answer' ? 'You already played a card. Now name a footballer.' : 'You can’t play a card right now.');
   if (st.players[st.cur].id !== p.id) fail('It’s not your turn.');
   const i = p.hand.indexOf(cardId); if (i < 0) fail('That card isn’t in your hand.');

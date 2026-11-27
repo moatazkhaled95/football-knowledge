@@ -72,7 +72,7 @@
         <span class="label">Time per turn</span>
         <div class="seg" id="timerSeg"></div>
       </div>
-      <p class="hint">Each player gets 7 cards. There are 94 cards in the deck and 413 footballers in the answer list.</p>
+      <p class="hint">Each player gets 7 cards. There are 122 cards in the deck, including 9 power cards, and 413 footballers in the answer list.</p>
       <button class="link" type="button" data-open-rules>Read the rules</button>
     </section>
   </div>
@@ -105,6 +105,7 @@
           <h2>Your hand <span class="muted" id="handCount"></span></h2>
           <div class="hand-tools">
             <span class="hint" id="handHint"></span>
+            <button class="btn small" type="button" id="powerBtn" hidden></button>
             <button class="btn ghost small" type="button" id="giveUp">Pass (draw 1)</button>
           </div>
         </div>
@@ -149,16 +150,25 @@
       <li><b>Kick-off.</b> The first player to name a footballer who fits all three cards takes the first turn.</li>
       <li><b>Your turn.</b> Play one card from your hand onto the slot of its own category. It replaces the card there. Then name a footballer who fits all three cards on the table.</li>
       <li><b>Penalties.</b> No answer in time, or you pass: draw 1. Wrong answer, or a footballer already used this game: draw 2. Names we don't recognise cost nothing. Try again.</li>
-      <li><b>Winning.</b> Play your last card and name a correct footballer to win.</li>
+      <li><b>Winning.</b> Play your last card and name a correct footballer to win. You can't finish on a power card.</li>
     </ol>
+    <h3>Power cards</h3>
+    <ul>
+      <li><b>Yellow Card:</b> play it on your turn instead of a normal card. The next player draws 2. Your turn ends without naming a footballer.</li>
+      <li><b>Red Card:</b> the same, but the next player draws 3.</li>
+      <li><b>Intercept:</b> play it during someone else's turn. You take over their turn: play a card and name a footballer instead of them. Play continues from you.</li>
+    </ul>
     <h3>What the cards mean</h3>
     <ul>
-      <li><b>Played In:</b> played club football in that country's league system at any point in their career (Monaco counts as France, Swansea as England).</li>
+      <li><b>Played In (country):</b> played club football in that country's league system at any point in their career (Monaco counts as France, Swansea as England).</li>
+      <li><b>Played In (city):</b> played for a club based in that city. London includes Arsenal, Chelsea, Tottenham, West Ham, Fulham and other London clubs; Milan includes AC Milan and Inter; Liverpool includes Everton.</li>
       <li><b>Position:</b> a position they regularly played. A player can have several.</li>
       <li><b>Captain:</b> was the official captain of a club or of their national team.</li>
       <li><b>World Cup, Euro and Copa América Winner:</b> was in the winning squad.</li>
       <li><b>League Title Winner:</b> won a top-flight league title in any country (Premier League, La Liga, Serie A, Eredivisie, Saudi Pro League…).</li>
       <li><b>Cup Winner:</b> won a country's main national cup (FA Cup, Copa del Rey, Coppa Italia, DFB-Pokal, Coupe de France…). League cups and super cups don't count.</li>
+      <li><b>Retired:</b> has stopped playing professionally.</li>
+      <li><b>Over 30:</b> is 30 or older today (retired players count too).</li>
       <li><b>Nationality:</b> the national team they played for.</li>
     </ul>
     <p class="hint">Answers are checked against a list of 413 well-known past and present footballers. Strategy tip: change the card that makes life hardest for the next player, but make sure you can still answer it yourself!</p>
