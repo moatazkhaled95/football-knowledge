@@ -1476,7 +1476,7 @@ export function start(st, p, now = Date.now()) {
   const standing = st.players.filter(x => x.seat == null);
   if (standing.length) fail(`${standing.map(x => x.name).join(', ')} still need${standing.length === 1 ? 's' : ''} to pick a seat.`);
   st.players.sort((a, b) => a.seat - b.seat); // turns go round the table in seat order
-  st.deck = buildDeck(); st.discard = []; st.used = []; st.history = []; st.table = null; st.winnerId = null; st.openTries = 0; st.power = null;
+  st.deck = buildDeck(); st.discard = []; st.used = []; st.history = []; st.table = null; st.winnerId = null; st.openTries = 0; st.power = null; st.result = null;
   for (const x of st.players) { x.hand = []; draw(st, x, HAND_SIZE); }
   dealTable(st);
   // a random player starts by playing a card
@@ -1499,9 +1499,35 @@ function penalty(st, p, n, kind, text, now, extra = {}) {
   nextTurn(st, now, idx(st, p));
 }
 // every card is already in someone's hand: the game can't go on, fewest cards wins
+// points by place in one game; players with the same cards left share the better place
+export const PLACE_POINTS = [10, 7, 5, 3, 2, 1, 0, 0];
+function finish(st, winnerId) {
+  st.phase = 'over'; st.winnerId = winnerId; st.deadline = null;
+  const key = r => (r.pid === winnerId ? -1 : r.cards);
+  const rows = st.players.map(p => ({ pid: p.id, name: p.name, cards: p.hand.length }));
+  for (const r of rows) {
+    r.place = 1 + rows.filter(o => key(o) < key(r)).length;
+    r.points = PLACE_POINTS[r.place - 1] ?? 0;
+  }
+  rows.sort((a, b) => a.place - b.place || a.name.localeCompare(b.name));
+  st.result = rows;
+  st.scores = st.scores || {};
+  for (const r of rows) {
+    const sc = st.scores[r.pid] = st.scores[r.pid] || { name: r.name, points: 0, wins: 0, games: 0 };
+    sc.name = r.name; sc.points += r.points; sc.games++; if (r.place === 1) sc.wins++;
+  }
+  st.gamesPlayed = (st.gamesPlayed || 0) + 1;
+}
+export function leaderboard(st) {
+  const here = new Set(st.players.map(p => p.id));
+  const rows = Object.entries(st.scores || {}).map(([pid, sc]) => ({ pid, ...sc, here: here.has(pid) }))
+    .sort((a, b) => b.points - a.points || b.wins - a.wins || a.name.localeCompare(b.name));
+  for (const r of rows) r.rank = 1 + rows.filter(o => o.points > r.points || (o.points === r.points && o.wins > r.wins)).length;
+  return rows;
+}
 function endFewest(st) {
   const best = st.players.reduce((a, b) => (b.hand.length < a.hand.length ? b : a));
-  st.phase = 'over'; st.winnerId = best.id; st.deadline = null;
+  finish(st, best.id);
   emit(st, { kind: 'win', pid: best.id, text: `The draw pile is empty. ${best.name} wins with the fewest cards (${best.hand.length}).` });
 }
 
@@ -1573,7 +1599,7 @@ export function answer(st, p, name, now = Date.now()) {
   st.used.push(f.id);
   log(st, { kind: 'correct', pid: p.id, name: p.name, footballer: f.name, table: { ...st.table }, fuzzy: !!r.fuzzy });
   if (p.hand.length === 0) {
-    st.phase = 'over'; st.winnerId = p.id; st.deadline = null;
+    finish(st, p.id);
     emit(st, { kind: 'win', pid: p.id, text: `${p.name} named ${f.name} with their last card and wins!`, footballer: f.name });
     return { changed: true, kind: 'good', msg: `${f.name}! That was your last card. You win!` };
   }
@@ -1604,7 +1630,7 @@ export function judge(st, p, pid, verdict, now = Date.now()) {
   if (verdict !== 'right') fail('Unknown verdict.');
   log(st, { kind: 'correct', pid: target.id, name: target.name, table: { ...st.table } });
   if (target.hand.length === 0) {
-    st.phase = 'over'; st.winnerId = target.id; st.deadline = null;
+    finish(st, target.id);
     emit(st, { kind: 'win', pid: target.id, text: `${target.name} got it right with their last card and wins!` });
     return;
   }
@@ -1653,19 +1679,40 @@ export function leave(st, p, now = Date.now()) {
   if (!st.players.length) return;
   if (st.hostId === p.id) { st.hostId = st.players[0].id; st.players[0].ready = true; }
   emit(st, { kind: 'left', text: `${p.name} left the game.` });
-  if (st.phase === 'lobby' || st.phase === 'over') return;
-  if (st.players.length < 2) { st.phase = 'over'; st.winnerId = st.players[0].id; st.deadline = null; emit(st, { kind: 'win', pid: st.players[0].id, text: `${st.players[0].name} wins: everyone else left.` }); return; }
+  if (st.phase === 'lobby' || st.phase === 'over' || st.phase === 'final') return;
+  if (st.players.length < 2) { finish(st, st.players[0].id); emit(st, { kind: 'win', pid: st.players[0].id, text: `${st.players[0].name} wins: everyone else left.` }); return; }
   if (st.phase === 'opening') { if (st.cur >= st.players.length) st.cur = 0; return; }
   if (i < st.cur) st.cur--;
   else if (i === st.cur) { st.cur = (i - 1 + st.players.length) % st.players.length; nextTurn(st, now); }
 }
 
 export function rematch(st, p) {
-  if (st.phase !== 'over') fail('The game isn’t over yet.');
+  if (st.phase !== 'over' && st.phase !== 'final') fail('The game isn’t over yet.');
   if (p.id !== st.hostId) fail('Only the host can start a new game.');
-  st.phase = 'lobby'; st.table = null; st.deck = []; st.discard = []; st.used = []; st.deadline = null; st.winnerId = null; st.power = null;
+  st.phase = 'lobby'; st.table = null; st.deck = []; st.discard = []; st.used = []; st.deadline = null; st.winnerId = null; st.power = null; st.result = null;
   for (const x of st.players) { x.hand = []; x.ready = x.id === st.hostId; }
   emit(st, { kind: 'lobby', text: 'Back in the lobby for a rematch.' });
+}
+// next game of the session: same seats, points carry over, starts straight away when it can
+export function nextGame(st, p, now = Date.now()) {
+  if (st.phase !== 'over') fail('The game isn’t over yet.');
+  rematch(st, p);
+  for (const x of st.players) x.ready = true;
+  if (st.players.length >= 2 && st.players.every(x => x.seat != null)) start(st, p, now);
+}
+// no more games: show the final leaderboard to everyone
+export function endSession(st, p) {
+  if (p.id !== st.hostId) fail('Only the host can end the session.');
+  if (st.phase !== 'over' && !(st.phase === 'lobby' && st.gamesPlayed)) fail('Finish the game first.');
+  st.phase = 'final'; st.deadline = null;
+  const top = leaderboard(st).filter(r => r.rank === 1);
+  emit(st, { kind: 'final', text: `Session over! Champion: ${top.map(r => r.name).join(' & ')}.` });
+}
+// start again from zero points
+export function newSession(st, p) {
+  if (st.phase !== 'final') fail('End the session first.');
+  rematch(st, p);
+  st.scores = {}; st.gamesPlayed = 0;
 }
 
 // what one player is allowed to see
@@ -1680,5 +1727,6 @@ export function viewFor(st, pid, now = Date.now()) {
     remainingMs: st.deadline ? Math.max(0, st.deadline - now) : null,
     totalMs: st.phase === 'opening' ? OPENING_MS : st.settings.turnSecs * 1000,
     hand: me ? me.hand : [],
+    result: st.result || null, board: leaderboard(st), gamesPlayed: st.gamesPlayed || 0,
   };
 }

@@ -212,10 +212,21 @@ try {
   const winner = st.players.find(p => p.id === st.winnerId).name;
   for (const p of [host, a, b]) await p.waitForSelector('#overlay:not([hidden])', { timeout: 15000 });
   step(`${winner} won after ${turns} turns; game-over screen on all 3 pages`);
+  const rows = await b.$$eval('#overList li', els => els.map(e => e.textContent.replace(/\s+/g, ' ').trim()));
+  if (rows.length !== 3 || !rows[0].includes('+10')) throw new Error('results list: ' + rows.join(' | '));
+  console.log('  results:', rows.join(' | '));
   await host.screenshot({ path: 'shot-host-over.png' });
-  await host.click('#rematchBtn');
+  // host ends the session: final leaderboard + trophy everywhere
+  await host.click('#endSessionBtn');
+  for (const p of [host, a, b]) await p.waitForSelector('.over-card.final-mode #trophy:not([hidden])', { timeout: 15000 });
+  const champ = await b.$eval('#overTitle', e => e.textContent);
+  step(`session ended → final leaderboard with trophy on all 3 pages (champion: ${champ})`);
+  await sleep(1200);
+  await a.screenshot({ path: 'shot-mobile-final.png' });
+  await host.screenshot({ path: 'shot-host-final.png' });
+  await host.click('#newSessionBtn');
   for (const p of [host, a, b]) await p.waitForSelector('#lobby:not([hidden])', { timeout: 15000 });
-  step('rematch → everyone back in lobby');
+  step('new session → everyone back in lobby');
   await a.screenshot({ path: 'shot-mobile-lobby.png' });
   if (errors.length) { console.log('PAGE ERRORS:\n' + errors.join('\n')); process.exitCode = 1; }
   else console.log('ALL GOOD');

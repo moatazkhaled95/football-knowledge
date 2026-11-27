@@ -181,6 +181,9 @@ function applyAct(p, msg) {
       break;
     }
     case 'rematch': G.rematch(st, p); break;
+    case 'nextGame': G.nextGame(st, p, now); break;
+    case 'endSession': G.endSession(st, p); break;
+    case 'newSession': G.newSession(st, p); break;
     default: throw new G.GameError('Unknown action.');
   }
   changed();
@@ -320,7 +323,10 @@ function renderLobby() {
   let actions = '';
   if (isHost) actions += `<button class="btn" type="button" id="startBtn" ${view.players.length < 2 || notReady.length || standing.length ? 'disabled' : ''}>Start game</button>`;
   else if (me) actions += `<button class="btn" type="button" id="readyBtn" ${me.seat == null ? 'disabled' : ''}>${me.ready ? 'I’m not ready' : 'I’m ready'}</button>`;
+  if (isHost && view.gamesPlayed) actions += '<button class="btn ghost" type="button" id="endSessionBtn">End session</button>';
   actions += `<button class="btn ghost" type="button" id="lobbyLeave">${isHost ? 'Close room' : 'Leave'}</button>`;
+  $('#lobbyBoardPanel').hidden = !view.gamesPlayed;
+  if (view.gamesPlayed) { $('#lobbyGames').textContent = gamesLabel(view.gamesPlayed); $('#lobbyBoard').innerHTML = boardHTML(view.board); }
   $('#lobbyActions').innerHTML = actions;
   $('#lobbyHint').textContent = me && me.seat == null ? 'Tap an empty seat at the table to sit down.'
     : view.players.length < 2 ? 'Send the invite link to your friends. You need at least 2 players.'
@@ -440,17 +446,58 @@ function renderGame() {
     else line = esc(h.kind);
     return `<li class="${cls}">${line}<span class="combo">${esc(combo)}</span></li>`;
   }).join('') : '<li class="empty">Every turn will appear here.</li>';
-  // game over
+  // leaderboard beside the game
+  $('#sideBoard').hidden = !v.gamesPlayed;
+  if (v.gamesPlayed) { $('#sideGames').textContent = gamesLabel(v.gamesPlayed); $('#board').innerHTML = boardHTML(v.board); }
+  // game over / session over
   const ov = $('#overlay');
-  if (v.phase === 'over') {
+  if (v.phase === 'over' || v.phase === 'final') {
     ov.hidden = false;
-    $('#overTitle').textContent = v.winnerId === myPid ? 'You win!' : `${nameOf(v.winnerId)} wins`;
-    $('#overText').textContent = v.event && v.event.kind === 'win' ? v.event.text : '';
-    $('#overList').innerHTML = [...v.players].sort((a, b) => a.count - b.count).map(p => `<li class="${p.id === v.winnerId ? 'win' : ''}"><span>${esc(p.name)}</span><span>${p.count} card${p.count === 1 ? '' : 's'} left</span></li>`).join('');
-    $('#overActions').innerHTML = isHost ? '<button class="btn dark" type="button" id="rematchBtn">Rematch</button><button class="btn ghost" type="button" id="closeRoom">Close room</button>'
-      : '<p class="hint" style="color:var(--ink-soft)">Waiting for the host to start a rematch…</p><button class="btn ghost" type="button" id="overLeave">Leave</button>';
+    const fin = v.phase === 'final';
+    $('#overCard').classList.toggle('final-mode', fin);
+    $('#trophy').hidden = !fin;
+    $('#overListH').hidden = $('#overList').hidden = fin;
+    $('#overBoardH').textContent = fin ? `Final leaderboard · ${gamesLabel(v.gamesPlayed)}` : `Leaderboard · ${gamesLabel(v.gamesPlayed)}`;
+    $('#overBoard').innerHTML = boardHTML(v.board);
+    if (fin) {
+      const champs = v.board.filter(r => r.rank === 1);
+      $('#overLabel').textContent = champs.length > 1 ? 'Champions' : 'Champion';
+      $('#overTitle').textContent = champs.some(r => r.pid === myPid) ? (champs.length > 1 ? 'You share the title!' : 'You are the champion!') : champs.map(r => r.name).join(' & ');
+      $('#overText').textContent = champs.length ? `${champs[0].points} points · ${champs[0].wins} win${champs[0].wins === 1 ? '' : 's'}` : '';
+      $('#overActions').innerHTML = isHost ? '<button class="btn dark" type="button" id="newSessionBtn">New session</button><button class="btn ghost" type="button" id="closeRoom">Close room</button>'
+        : '<p class="hint" style="color:var(--ink-soft)">Thanks for playing!</p><button class="btn ghost" type="button" id="overLeave">Leave</button>';
+    } else {
+      $('#overLabel').textContent = `Full time · game ${v.gamesPlayed}`;
+      $('#overTitle').textContent = v.winnerId === myPid ? 'You win!' : `${nameOf(v.winnerId)} wins`;
+      $('#overText').textContent = v.event && v.event.kind === 'win' ? v.event.text : '';
+      $('#overList').innerHTML = (v.result || []).map(r => `<li class="${r.place === 1 ? 'win' : ''}"><span>${placeTag(r.place)} ${esc(r.name)}${r.pid === myPid ? ' (you)' : ''}</span><span>${r.place === 1 ? 'won' : `${r.cards} card${r.cards === 1 ? '' : 's'} left`} · <b>+${r.points}</b></span></li>`).join('');
+      $('#overActions').innerHTML = isHost ? '<button class="btn dark" type="button" id="nextGameBtn">Next game</button><button class="btn ghost" type="button" id="endSessionBtn">End session</button>'
+        : '<p class="hint" style="color:var(--ink-soft)">Waiting for the host: next game or end the session…</p><button class="btn ghost" type="button" id="overLeave">Leave</button>';
+    }
   } else ov.hidden = true;
+  if (v.phase === 'final' && celebratedSeq !== (v.event && v.event.seq)) { celebratedSeq = v.event && v.event.seq; confetti(); }
   tickClock();
+}
+
+/* ---------------- points & celebration ---------------- */
+let celebratedSeq = null;
+const gamesLabel = n => `${n} game${n === 1 ? '' : 's'}`;
+const ordinal = n => n + (n === 1 ? 'st' : n === 2 ? 'nd' : n === 3 ? 'rd' : 'th');
+const placeTag = n => `<span class="place p${n}">${n <= 3 ? ['🥇', '🥈', '🥉'][n - 1] : ordinal(n)}</span>`;
+function boardHTML(rows) {
+  return rows.map(r => `<li class="${r.rank === 1 ? 'win' : ''}${r.here ? '' : ' gone'}"><span>${placeTag(r.rank)} ${esc(r.name)}${r.pid === myPid ? ' (you)' : ''}</span><span><b>${r.points}</b> pts<span class="wins"> · ${r.wins}W</span></span></li>`).join('');
+}
+function confetti() {
+  if (matchMedia('(prefers-reduced-motion:reduce)').matches) return;
+  const box = document.createElement('div'); box.className = 'confetti'; box.setAttribute('aria-hidden', 'true');
+  const colors = ['#f4c430', '#7fe0a0', '#e2553d', '#2d64a8', '#fbf9f2', '#b8432f'];
+  for (let i = 0; i < 160; i++) {
+    const c = document.createElement('i');
+    c.style.cssText = `left:${Math.random() * 100}%;background:${colors[i % colors.length]};animation-delay:${(Math.random() * 1.8).toFixed(2)}s;animation-duration:${(2.6 + Math.random() * 2.2).toFixed(2)}s;--dx:${Math.round(Math.random() * 160 - 80)}px;--r:${Math.round(Math.random() * 720)}deg;width:${6 + Math.random() * 6}px;height:${8 + Math.random() * 8}px`;
+    box.appendChild(c);
+  }
+  document.body.appendChild(box);
+  setTimeout(() => box.remove(), 7500);
 }
 
 /* ---------------- info popups ---------------- */
@@ -507,6 +554,9 @@ document.addEventListener('click', async e => {
   if (t.id === 'readyBtn') { const me = view.players.find(p => p.id === myPid); doAct('ready', { v: !me.ready }); return; }
   if (t.id === 'startBtn') { doAct('start'); return; }
   if (t.id === 'rematchBtn') { doAct('rematch'); return; }
+  if (t.id === 'nextGameBtn') { doAct('nextGame'); return; }
+  if (t.id === 'endSessionBtn') { doAct('endSession'); return; }
+  if (t.id === 'newSessionBtn') { doAct('newSession'); return; }
   if (t.id === 'lobbyLeave' || t.id === 'leaveBtn' || t.id === 'overLeave' || t.id === 'closeRoom') { leaveRoom(); return; }
   if (t.id === 'giveUp') { const r = await doAct('giveup'); if (!r.error) feedback('You passed and drew 1 card.', 'bad'); return; }
   if (t.dataset.card) {

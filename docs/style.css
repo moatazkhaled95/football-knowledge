@@ -265,3 +265,23 @@ dialog::backdrop{background:rgba(5,15,10,.7)}
 .rules-body.ar{font-family:'Segoe UI',Tahoma,system-ui,sans-serif;font-size:17px;line-height:1.7}
 .rules-body.ar h2,.rules-body.ar h3{font-family:'Segoe UI',Tahoma,system-ui,sans-serif;font-weight:700;text-transform:none;letter-spacing:0}
 .rules-body.ar .btn{font-family:'Segoe UI',Tahoma,system-ui,sans-serif;font-weight:700;letter-spacing:0}
+
+/* ---------- points, leaderboard, celebration ---------- */
+.board{list-style:none;margin:0 0 6px;padding:0;display:flex;flex-direction:column;gap:6px}
+.board li{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:7px 10px;border-radius:8px;background:rgba(0,0,0,.2);font-weight:600}
+.board li.win{background:rgba(244,196,48,.18);box-shadow:inset 3px 0 0 var(--yellow)}
+.board li.gone{opacity:.55}
+.board .wins,.final .wins{color:var(--muted);font-weight:500;font-size:13px}
+.place{display:inline-block;min-width:2.2em;font-family:var(--cond);font-weight:700;letter-spacing:.04em}
+.over-card{max-height:calc(100vh - 40px);overflow-y:auto}
+.over-h{font-size:16px;text-transform:uppercase;text-align:left;margin-top:4px;color:var(--ink-soft)}
+.final .wins{color:var(--ink-soft)}
+.final li b{font-size:17px}
+.over-card.final-mode{background:linear-gradient(180deg,#fff6d6 0%,var(--paper) 45%);box-shadow:0 0 0 4px var(--yellow),0 30px 60px -20px rgba(0,0,0,.7)}
+.over-card.final-mode h2{color:#8a6200}
+.trophy{font-size:84px;line-height:1;animation:trophy 1.2s cubic-bezier(.2,.9,.3,1.3) both, glow 2.4s ease-in-out 1.2s infinite}
+@keyframes trophy{from{transform:scale(.2) rotate(-25deg);opacity:0}to{transform:none;opacity:1}}
+@keyframes glow{50%{filter:drop-shadow(0 0 18px rgba(244,196,48,.9))}}
+.confetti{position:fixed;inset:0;pointer-events:none;z-index:70;overflow:hidden}
+.confetti i{position:absolute;top:-20px;border-radius:2px;animation:fall linear forwards}
+@keyframes fall{to{transform:translate(var(--dx),110vh) rotate(var(--r))}}

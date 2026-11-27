@@ -81,6 +81,10 @@
       <p class="hint">Each player gets 7 cards. There are 122 cards in the deck, including 9 power cards. Players say their footballer out loud, and the room creator ticks ✓ or ✗ beside their name.</p>
       <button class="link" type="button" data-open-rules>Read the rules</button>
     </section>
+    <section class="panel" id="lobbyBoardPanel" hidden>
+      <h2>Leaderboard <span class="muted" id="lobbyGames"></span></h2>
+      <ol class="board" id="lobbyBoard"></ol>
+    </section>
   </div>
 </main>
 
@@ -117,6 +121,10 @@
     </div>
 
     <aside class="side">
+      <div id="sideBoard" hidden>
+        <h2>Leaderboard <span class="muted" id="sideGames"></span></h2>
+        <ol class="board" id="board"></ol>
+      </div>
       <h2>Match history</h2>
       <ol class="history" id="history"></ol>
       <div class="side-foot"><button class="btn ghost small" type="button" id="leaveBtn">Leave game</button></div>
@@ -124,11 +132,15 @@
   </div>
 
   <div class="overlay" id="overlay" hidden>
-    <div class="over-card">
-      <div class="label">Full time</div>
+    <div class="over-card" id="overCard">
+      <div class="trophy" id="trophy" hidden aria-hidden="true">🏆</div>
+      <div class="label" id="overLabel">Full time</div>
       <h2 id="overTitle"></h2>
       <p id="overText"></p>
+      <h3 class="over-h" id="overListH">This game</h3>
       <ol class="final" id="overList"></ol>
+      <h3 class="over-h" id="overBoardH">Leaderboard</h3>
+      <ol class="final board-final" id="overBoard"></ol>
       <div class="over-actions" id="overActions"></div>
     </div>
   </div>
@@ -164,6 +176,7 @@
       <li><b>Your turn.</b> Play one card from your hand onto the slot of its own category. It replaces the card there. Then say a footballer who fits all three cards on the table.</li>
       <li><b>Penalties.</b> You don't play a card in time, or you pass: draw 1. If the timer runs out after you played a card, the room creator decides: ✓ right, ✗ wrong, or no answer (draw 1). Wrong answer, or a footballer already used this game: draw 2.</li>
       <li><b>Winning.</b> Play your last card and name a correct footballer to win. You can't finish on a power card.</li>
+      <li><b>Points.</b> When someone wins, everyone else is placed by how many cards they have left (same cards, same place). Points per place: 1st 10, 2nd 7, 3rd 5, 4th 3, 5th 2, 6th 1, 7th and 8th 0. Points add up over the session's games until the room creator ends the session.</li>
     </ol>
     <h3>Power cards</h3>
     <ul>

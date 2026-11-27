@@ -112,8 +112,30 @@ for (let g = 0; g < 300; g++) {
   if (st.phase !== 'over') throw new Error('game did not finish');
   const w = st.players.find(p => p.id === st.winnerId);
   if (!w || w.hand.length > Math.min(...st.players.map(p => p.hand.length))) throw new Error('bad winner');
-  G.rematch(st, st.players.find(p => p.id === st.hostId));
-  if (st.phase !== 'lobby' || st.players.some(p => p.seat == null)) throw new Error('rematch failed');
+  // points: places follow cards left, ties share, points match the table, totals add up
+  const res = st.result;
+  if (!res || res.length !== st.players.length || res[0].pid !== st.winnerId || res[0].points !== 10) throw new Error('bad result');
+  for (const r of res) {
+    if (r.points !== (G.PLACE_POINTS[r.place - 1] ?? 0)) throw new Error('points do not match place');
+    for (const o of res) if (o.pid !== st.winnerId && r.pid !== st.winnerId && (o.cards < r.cards) !== (o.place < r.place)) throw new Error('place order wrong');
+  }
+  const hostP = st.players.find(p => p.id === st.hostId);
+  const before = Object.fromEntries(G.leaderboard(st).map(r => [r.pid, r.points]));
+  // next game keeps seats and points, and starts straight away
+  G.nextGame(st, hostP, now);
+  if (st.phase !== 'play' || st.result !== null) throw new Error('next game did not start');
+  for (const r of G.leaderboard(st)) if (r.points !== before[r.pid]) throw new Error('points lost on next game');
+  while (st.phase !== 'over') { now += 1000; const p = st.players[st.cur]; if (st.phase === 'play') G.giveUp(st, p, now); }
+  if (st.gamesPlayed !== 2) throw new Error('games not counted');
+  const total = G.leaderboard(st).reduce((a, r) => a + r.points, 0);
+  const expect = Object.values(before).reduce((a, b) => a + b, 0) + st.result.reduce((a, r) => a + r.points, 0);
+  if (total !== expect) throw new Error('leaderboard totals wrong');
+  expectFail(() => G.endSession(st, st.players.find(p => p.id !== st.hostId)));
+  G.endSession(st, hostP);
+  if (st.phase !== 'final') throw new Error('session did not end');
+  expectFail(() => G.nextGame(st, hostP, now));
+  G.newSession(st, hostP);
+  if (st.phase !== 'lobby' || st.gamesPlayed !== 0 || G.leaderboard(st).length || st.players.some(p => p.seat == null)) throw new Error('new session failed');
   games++; turnsTotal += turns;
 }
 console.log(`OK: ${games} games, avg ${Math.round(turnsTotal / games)} turns`, stats);
@@ -139,4 +161,17 @@ console.log('Spain/CB/ARG:', G.solutions({ ...ex, in: 'in.ES.1' }).map(p => p.na
   if (p.seat !== null || p.ready || h.seat !== 0) throw new Error('shrink did not unseat');
   if (G.newGame('X', 'a', 99).st.settings.seats !== 8 || G.newGame('X', 'a', 1).st.settings.seats !== 2) throw new Error('seat clamp');
   console.log('seat-count checks OK');
+}
+
+{ // ties share the better place
+  const { st, player: h } = G.newGame('TIES1', 'H', 4);
+  const ps = [h, G.join(st, 'A'), G.join(st, 'B'), G.join(st, 'C')];
+  ps.forEach((p, i) => { G.sit(st, p, i); G.setReady(st, p, true); });
+  G.start(st, h, 0);
+  ps[0].hand = []; ps[1].hand = ['x', 'y']; ps[2].hand = ['x', 'y']; ps[3].hand = ['x', 'y', 'z'];
+  st.cur = 0; st.phase = 'answer';
+  G.judge(st, h, h.id, 'right', 0);
+  const pts = Object.fromEntries(st.result.map(r => [r.name, [r.place, r.points]]));
+  if (JSON.stringify(pts) !== JSON.stringify({ H: [1, 10], A: [2, 7], B: [2, 7], C: [4, 3] })) throw new Error('tie scoring ' + JSON.stringify(pts));
+  console.log('tie scoring OK', pts);
 }
