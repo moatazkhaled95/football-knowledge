@@ -283,8 +283,8 @@ function applyView(v) {
 }
 
 // seats sit round an oval table; seat 0 at the top, then clockwise
-function seatPos(seat) {
-  const a = seat * Math.PI * 2 / G.SEATS;
+function seatPos(seat, total) {
+  const a = seat * Math.PI * 2 / total;
   const narrow = matchMedia('(max-width:720px)').matches;
   const rx = narrow ? 36 : 43, ry = narrow ? 44 : 42;
   return `left:${(50 + rx * Math.sin(a)).toFixed(2)}%;top:${(50 - ry * Math.cos(a)).toFixed(2)}%`;
@@ -297,14 +297,15 @@ function renderLobby() {
   const link = location.origin + location.pathname + '?room=' + view.code;
   $('#lobbyCode').textContent = view.code;
   if ($('#inviteLink').value !== link) $('#inviteLink').value = link;
-  $('#lobbyCount').textContent = `(${view.players.length}/8)`;
+  const total = G.seatCount(view);
+  $('#lobbyCount').textContent = `(${view.players.length}/${total})`;
   const me = view.players.find(p => p.id === myPid);
   const bySeat = new Map(view.players.filter(p => p.seat != null).map(p => [p.seat, p]));
   let ring = `<div class="felt"><p class="felt-text">${me && me.seat == null ? 'Tap an empty seat to sit down' : 'Room ' + esc(view.code)}</p></div>`;
-  for (let s = 0; s < G.SEATS; s++) {
+  for (let s = 0; s < total; s++) {
     const p = bySeat.get(s);
-    if (!p) { ring += `<button type="button" class="seat empty" data-sit="${s}" style="${seatPos(s)}">${me && me.seat != null ? 'Move here' : 'Sit here'}</button>`; continue; }
-    ring += `<div class="seat${p.id === myPid ? ' me' : ''}${p.online ? '' : ' offline'}" style="${seatPos(s)}">
+    if (!p) { ring += `<button type="button" class="seat empty" data-sit="${s}" style="${seatPos(s, total)}">${me && me.seat != null ? 'Move here' : 'Sit here'}</button>`; continue; }
+    ring += `<div class="seat${p.id === myPid ? ' me' : ''}${p.online ? '' : ' offline'}" style="${seatPos(s, total)}">
       <span class="nm">${esc(p.name)}</span>
       <span class="sub">${p.id === view.hostId ? '<span class="pill host">Host</span>' : p.ready ? '<span class="pill ok">Ready</span>' : '<span class="pill">Not ready</span>'}${p.online ? '' : ' <span class="pill off">Offline</span>'}</span>
       ${isHost && p.id !== myPid ? `<button class="x" type="button" data-kick="${esc(p.id)}">Remove</button>` : ''}
@@ -324,14 +325,16 @@ function renderLobby() {
     : standing.length ? `Waiting for ${standing.map(p => p.name).join(', ')} to pick a seat.`
     : notReady.length ? `Waiting for ${notReady.map(p => p.name).join(', ')} to be ready.`
     : isHost ? 'Everyone is ready. Start when you like.' : 'Waiting for the host to start.';
+  $('#seatSeg').innerHTML = [2, 3, 4, 5, 6, 7, 8].map(n => `<button type="button" data-seats="${n}" aria-pressed="${total === n}" ${isHost && n >= view.players.length ? '' : 'disabled'}>${n}</button>`).join('');
   $('#timerSeg').innerHTML = [20, 30, 45, 60, 90].map(s => `<button type="button" data-secs="${s}" aria-pressed="${view.settings.turnSecs === s}" ${isHost ? '' : 'disabled'}>${s}s</button>`).join('');
 }
 
 function seatsHTML(v) {
   const isHost = v.hostId === myPid;
   const taken = new Set(v.players.map(p => p.seat));
+  const total = Math.max(G.seatCount(v), ...v.players.map(p => p.seat + 1));
   let html = '';
-  for (let s = 0; s < G.SEATS; s++) if (!taken.has(s)) html += `<div class="seat chair" style="${seatPos(s)}" aria-hidden="true"></div>`;
+  for (let s = 0; s < total; s++) if (!taken.has(s)) html += `<div class="seat chair" style="${seatPos(s, total)}" aria-hidden="true"></div>`;
   for (const p of v.players) {
     const turn = p.id === v.cur && ['play', 'answer', 'judge'].includes(v.phase);
     const n = esc(p.name);
@@ -344,7 +347,7 @@ function seatsHTML(v) {
       </div>`;
     const sub = turn ? (v.phase === 'play' ? 'choosing a card' : v.phase === 'answer' ? 'answering…' : 'time’s up')
       : [p.id === v.hostId ? 'host' : '', p.online ? '' : 'offline'].filter(Boolean).join(' · ');
-    html += `<div class="seat${turn ? ' turn' : ''}${p.online ? '' : ' offline'}${p.id === myPid ? ' me' : ''}${judge ? ' judging' : ''}" style="${seatPos(p.seat)}">
+    html += `<div class="seat${turn ? ' turn' : ''}${p.online ? '' : ' offline'}${p.id === myPid ? ' me' : ''}${judge ? ' judging' : ''}" style="${seatPos(p.seat, total)}">
       <div class="chip"><span class="mini" title="${p.count} card${p.count === 1 ? '' : 's'}">${p.count}</span><span class="nm">${n}</span></div>
       ${sub ? `<span class="sub">${esc(sub)}</span>` : ''}${judge}
     </div>`;
@@ -492,6 +495,7 @@ document.addEventListener('click', async e => {
     catch { $('#inviteLink').select(); }
     return;
   }
+  if (t.dataset.seats) { doAct('settings', { v: { seats: +t.dataset.seats } }); return; }
   if (t.dataset.secs) { doAct('settings', { v: { turnSecs: +t.dataset.secs } }); return; }
   if (t.dataset.kick) { doAct('kick', { pid: t.dataset.kick }); return; }
   if (t.id === 'readyBtn') { const me = view.players.find(p => p.id === myPid); doAct('ready', { v: !me.ready }); return; }
@@ -540,7 +544,9 @@ $('#createForm').addEventListener('submit', e => {
   e.preventDefault();
   const name = $('#createName').value.trim(); if (!name) return;
   store.set('fk_name', name);
-  const { st: s, player } = G.newGame(G.roomCode(), name);
+  const seats = +($('#createSeats [aria-pressed="true"]') || {}).dataset?.n || 4;
+  store.set('fk_seats', seats);
+  const { st: s, player } = G.newGame(G.roomCode(), name, seats);
   becomeHost(s.code, s, player.id);
 });
 $('#joinForm').addEventListener('submit', e => {
@@ -559,6 +565,9 @@ $('#joinCode').addEventListener('input', e => { e.target.value = e.target.value.
 
 function boot() {
   $('#heroCards').innerHTML = ['in.EN.1', 'pos.CB.1', 'nat.ARG.1'].map(id => cardHTML(id, 'sm')).join('');
+  const lastSeats = store.get('fk_seats') || 4;
+  $('#createSeats').innerHTML = [2, 3, 4, 5, 6, 7, 8].map(n => `<button type="button" data-n="${n}" aria-pressed="${n === lastSeats}">${n}</button>`).join('');
+  $('#createSeats').addEventListener('click', e => { const b = e.target.closest('[data-n]'); if (!b) return; for (const x of $('#createSeats').children) x.setAttribute('aria-pressed', x === b); });
   const saved = store.get('fk_name'); if (saved) { $('#createName').value = saved; $('#joinName').value = saved; }
   const rc = (new URLSearchParams(location.search).get('room') || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 5);
   if (rc) {

@@ -1389,8 +1389,9 @@ export function buildDeck() {
   return shuffle(d);
 }
 
-export function newGame(code, hostName) {
-  const st = { code, hostId: null, settings: { turnSecs: 45 }, phase: 'lobby', players: [], cur: 0, deck: [], discard: [],
+export function newGame(code, hostName, seats = 4) {
+  seats = Math.min(SEATS, Math.max(2, Math.round(+seats) || 4));
+  const st = { code, hostId: null, settings: { turnSecs: 45, seats }, phase: 'lobby', players: [], cur: 0, deck: [], discard: [],
     table: null, used: [], history: [], deadline: null, winnerId: null, event: null, seq: 0, openTries: 0, startedAt: null };
   const host = addPlayer(st, hostName);
   st.hostId = host.id; host.ready = true;
@@ -1405,7 +1406,7 @@ function addPlayer(st, name) {
 }
 export function join(st, name) {
   if (st.phase !== 'lobby') fail('This game has already started. Ask the host to start a new round.');
-  if (st.players.length >= 8) fail('This room is full (8 players).');
+  if (st.players.length >= seatCount(st)) fail(`This room is full (${seatCount(st)} players).`);
   return addPlayer(st, name);
 }
 export const byToken = (st, token) => st.players.find(p => p.token === token);
@@ -1413,7 +1414,8 @@ const idx = (st, p) => st.players.findIndex(x => x.id === p.id);
 function emit(st, ev) { st.seq++; st.event = { seq: st.seq, ...ev }; }
 function log(st, entry) { st.history.unshift({ at: Date.now(), ...entry }); if (st.history.length > 80) st.history.length = 80; }
 
-export const SEATS = 8;
+export const SEATS = 8; // most seats a table can have
+export const seatCount = st => st.settings.seats || SEATS; // seats at this room's table (chosen by the creator)
 export function setReady(st, p, ready) {
   if (st.phase !== 'lobby') fail('The game has started.');
   if (ready && p.seat == null) fail('Pick a seat at the table first.');
@@ -1423,7 +1425,7 @@ export function setReady(st, p, ready) {
 export function sit(st, p, seat) {
   if (st.phase !== 'lobby') fail('Seats are fixed once the game starts.');
   seat = +seat;
-  if (!Number.isInteger(seat) || seat < 0 || seat >= SEATS) fail('That seat doesn’t exist.');
+  if (!Number.isInteger(seat) || seat < 0 || seat >= seatCount(st)) fail('That seat doesn’t exist.');
   const taken = st.players.find(x => x.seat === seat);
   if (taken && taken.id !== p.id) fail(`${taken.name} is sitting there.`);
   p.seat = seat;
@@ -1432,6 +1434,14 @@ export function setSettings(st, p, s) {
   if (p.id !== st.hostId) fail('Only the host can change settings.');
   if (st.phase !== 'lobby') fail('Settings are locked once the game starts.');
   const t = +s.turnSecs; if ([20, 30, 45, 60, 90].includes(t)) st.settings.turnSecs = t;
+  if (s.seats != null) {
+    const n = Math.round(+s.seats);
+    if (!(n >= 2 && n <= SEATS)) fail('A table has 2 to 8 seats.');
+    if (n < st.players.length) fail(`${st.players.length} players are already in the room.`);
+    st.settings.seats = n;
+    // anyone whose seat no longer exists stands up and picks again
+    for (const x of st.players) if (x.seat != null && x.seat >= n) { x.seat = null; if (x.id !== st.hostId) x.ready = false; }
+  }
 }
 
 function draw(st, p, n) {

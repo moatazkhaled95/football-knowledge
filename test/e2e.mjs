@@ -34,6 +34,7 @@ try {
   step('host creates room');
   await host.goto(BASE, { waitUntil: 'networkidle0' });
   await host.type('#createName', 'Hosty');
+  await host.click('#createSeats [data-n="3"]');
   await host.click('#createForm button[type=submit]');
   await waitText(host, '#lobbyCode', "t.length===5 && t!=='-----'");
   const code = await host.$eval('#lobbyCode', e => e.textContent);
@@ -48,18 +49,19 @@ try {
     await p.click('#joinForm button[type=submit]');
     await waitText(p, '#lobbyCode', `t==='${code}'`, 40000);
   }
-  await waitText(host, '#lobbyCount', "t.includes('3/8')");
+  await waitText(host, '#lobbyCount', "t.includes('3/3')");
   step('3 players in lobby');
 
   // everyone picks a seat; ready is locked until you sit
   if (!(await a.$eval('#readyBtn', e => e.disabled))) throw new Error('ready allowed without a seat');
-  for (const [p, seat] of [[host, 0], [a, 3], [b, 5]]) {
+  for (const [p, seat] of [[host, 0], [a, 1], [b, 2]]) {
     await p.waitForSelector(`[data-sit="${seat}"]`, { timeout: 15000 });
     await p.click(`[data-sit="${seat}"]`);
     await p.waitForFunction(s => !document.querySelector(`[data-sit="${s}"]`), { timeout: 15000 }, seat);
   }
   await waitText(b, '#lobbyRing', "t.includes('Hosty') && t.includes('Anna') && t.includes('Ben')");
   step('everyone sat down; Ben sees all three names round the table');
+  await host.screenshot({ path: 'shot-host-lobby.png' });
   await a.waitForFunction(() => !document.querySelector('#readyBtn').disabled, { timeout: 15000 });
   await a.click('#readyBtn'); await b.click('#readyBtn');
   await host.waitForFunction(() => !document.querySelector('#startBtn').disabled, { timeout: 15000 });

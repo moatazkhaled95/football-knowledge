@@ -21,17 +21,21 @@ const expectFail = fn => { try { fn(); } catch (e) { if (e instanceof G.GameErro
 let games = 0, turnsTotal = 0, stats = { correct: 0, wrong: 0, timeout: 0, pass: 0, yellow: 0, red: 0, intercept: 0 };
 for (let g = 0; g < 300; g++) {
   const nPlayers = 2 + (g % 7);
-  const { st, player: host } = G.newGame(G.roomCode(), 'Host');
+  const { st, player: host } = G.newGame(G.roomCode(), 'Host', 8);
   for (let i = 1; i < nPlayers; i++) { const p = G.join(st, 'P' + i); expectFail(() => G.setReady(st, p, true)); }
   expectFail(() => G.start(st, host, 0)); // nobody seated / ready
   // everyone picks a random free seat; turn order must follow seats
-  const free = [0, 1, 2, 3, 4, 5, 6, 7].sort(() => Math.random() - .5);
+  expectFail(() => G.setSettings(st, host, { seats: nPlayers - 1 })); // fewer seats than players
+  G.setSettings(st, host, { seats: nPlayers });
+  expectFail(() => G.join(st, 'Extra')); // table full
+  expectFail(() => G.sit(st, host, nPlayers)); // seat beyond the table
+  const free = [...Array(nPlayers).keys()].sort(() => Math.random() - .5);
   for (const p of st.players) G.sit(st, p, free.pop());
   expectFail(() => G.sit(st, st.players[1], st.players[0].seat)); // taken
   G.sit(st, st.players[0], st.players[0].seat); // same seat is fine
   for (const p of st.players) if (p.id !== host.id) G.setReady(st, p, true);
   G.start(st, host, 0);
-  expectFail(() => G.sit(st, host, free[0] ?? 0));
+  expectFail(() => G.sit(st, host, 0));
   for (let i = 1; i < st.players.length; i++) if (st.players[i].seat <= st.players[i - 1].seat) throw new Error('not in seat order');
   check(st, 'start');
   if (st.players.some(p => p.hand.length !== 7)) throw new Error('bad deal');
@@ -129,3 +133,12 @@ for (const t of ['A Martinez','lisandro martinez','heinze','Ronaldo','ronaldinho
 const ex = { in: 'in.EN.1', pos: 'pos.CB.1', nat: 'nat.ARG.1' };
 console.log('England/CB/ARG:', G.solutions(ex).map(p => p.name).join(', '));
 console.log('Spain/CB/ARG:', G.solutions({ ...ex, in: 'in.ES.1' }).map(p => p.name).join(', '));
+
+{ // shrinking the table stands up whoever lost their seat
+  const { st, player: h } = G.newGame('TEST1', 'H', 6);
+  const p = G.join(st, 'P'); G.sit(st, h, 0); G.sit(st, p, 5); G.setReady(st, p, true);
+  G.setSettings(st, h, { seats: 3 });
+  if (p.seat !== null || p.ready || h.seat !== 0) throw new Error('shrink did not unseat');
+  if (G.newGame('X', 'a', 99).st.settings.seats !== 8 || G.newGame('X', 'a', 1).st.settings.seats !== 2) throw new Error('seat clamp');
+  console.log('seat-count checks OK');
+}

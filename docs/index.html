@@ -31,8 +31,9 @@
     <form class="panel" id="createForm" autocomplete="off">
       <h2>Create a room</h2>
       <label class="field"><span class="label">Your name</span><input id="createName" maxlength="16" placeholder="e.g. Moataz" required></label>
+      <div class="field"><span class="label">Number of players (you included)</span><div class="seg" id="createSeats"></div></div>
       <button class="btn" type="submit">Create room</button>
-      <p class="hint">You'll get a link to send to 1–7 friends. Keep your page open while you play: your browser runs the game.</p>
+      <p class="hint">The table gets one seat per player. You'll get a link to send to your friends. Keep your page open while you play: your browser runs the game.</p>
     </form>
     <form class="panel" id="joinForm" autocomplete="off">
       <h2>Join a room</h2>
@@ -69,6 +70,10 @@
     </section>
     <section class="panel">
       <h2>Settings</h2>
+      <div class="field">
+        <span class="label">Players at the table</span>
+        <div class="seg" id="seatSeg"></div>
+      </div>
       <div class="field">
         <span class="label">Time per turn</span>
         <div class="seg" id="timerSeg"></div>
