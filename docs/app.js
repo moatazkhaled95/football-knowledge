@@ -286,10 +286,11 @@ function applyView(v) {
 }
 
 // seats sit round an oval table; seat 0 at the top, then clockwise
+let ringNarrow = false; // set from the table's measured width before seats are drawn
 function seatPos(seat, total) {
   const a = seat * Math.PI * 2 / total;
-  const narrow = matchMedia('(max-width:720px)').matches;
-  const RX = narrow ? 34 : 41, RY = narrow ? 38 : 36; // half-size of the table edge, in % of the area
+  const narrow = ringNarrow;
+  const RX = narrow ? 41 : 41, RY = narrow ? 40 : 36; // half-size of the table edge, in % of the area
   const sx = Math.sin(a), sy = -Math.cos(a);
   const t = Math.min(RX / Math.max(Math.abs(sx), 1e-6), RY / Math.max(Math.abs(sy), 1e-6));
   return `left:${(50 + sx * t).toFixed(2)}%;top:${(50 + sy * t).toFixed(2)}%`;
@@ -305,6 +306,7 @@ function renderLobby() {
   const total = G.seatCount(view);
   $('#lobbyCount').textContent = `(${view.players.length}/${total})`;
   const me = view.players.find(p => p.id === myPid);
+  ringNarrow = $('#lobbyRing').clientWidth < 640;
   const bySeat = new Map(view.players.filter(p => p.seat != null).map(p => [p.seat, p]));
   let ring = `<div class="felt"><p class="felt-text">${me && me.seat == null ? 'Tap an empty seat to sit down' : 'Room ' + esc(view.code)}</p></div>`;
   for (let s = 0; s < total; s++) {
@@ -339,6 +341,7 @@ function renderLobby() {
 
 function seatsHTML(v) {
   const isHost = v.hostId === myPid;
+  ringNarrow = $('.game-ring').clientWidth < 640;
   const taken = new Set(v.players.map(p => p.seat));
   const total = Math.max(G.seatCount(v), ...v.players.map(p => p.seat + 1));
   let html = '';

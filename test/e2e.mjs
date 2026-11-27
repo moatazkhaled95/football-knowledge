@@ -103,7 +103,26 @@ try {
   await a.click('#info button[value=close]');
   step('power-card ⓘ opens the explanation');
   await host.screenshot({ path: 'shot-host-kickoff.png' });
+  for (const [w, h] of [[1920, 1080], [1366, 768], [1024, 700], [820, 1180]]) {
+    await host.setViewport({ width: w, height: h }); await sleep(400);
+    const ring = await host.$eval('.game-ring', e => { const r = e.getBoundingClientRect(); return [Math.round(r.width), Math.round(r.height)]; });
+    // no seat may cover a card on the table
+    const hits = await host.evaluate(() => {
+      const cards = [...document.querySelectorAll('.game-ring .slot .card')].map(c => c.getBoundingClientRect());
+      return [...document.querySelectorAll('.game-ring .seat:not(.chair)')].filter(s => { const a = s.getBoundingClientRect(); return cards.some(b => a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top); }).length;
+    });
+    console.log(`  table at ${w}x${h}: ${ring.join('x')}, seats covering cards: ${hits}`);
+    if (hits) throw new Error('seat covers a card at ' + w + 'x' + h);
+    await host.screenshot({ path: `shot-table-${w}.png` });
+  }
+  await host.setViewport({ width: 1280, height: 860 }); await sleep(300);
   await a.screenshot({ path: 'shot-mobile-kickoff.png' });
+  const phoneHits = await a.evaluate(() => {
+    const cards = [...document.querySelectorAll('.game-ring .slot .card')].map(c => c.getBoundingClientRect());
+    return [...document.querySelectorAll('.game-ring .seat:not(.chair)')].filter(s => { const r = s.getBoundingClientRect(); return cards.some(b => r.left < b.right && r.right > b.left && r.top < b.bottom && r.bottom > b.top); }).length;
+  });
+  console.log('  table on phone: seats covering cards:', phoneHits);
+  if (phoneHits) throw new Error('seat covers a card on the phone');
 
   // a random player starts: everyone sees whose turn it is
   const starter = st.players[st.cur].name;
