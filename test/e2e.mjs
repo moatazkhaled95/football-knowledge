@@ -109,7 +109,7 @@ try {
     // no seat may cover a card on the table
     const hits = await host.evaluate(() => {
       const cards = [...document.querySelectorAll('.game-ring .slot .card')].map(c => c.getBoundingClientRect());
-      return [...document.querySelectorAll('.game-ring .seat:not(.chair)')].filter(s => { const a = s.getBoundingClientRect(); return cards.some(b => a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top); }).length;
+      return [...document.querySelectorAll('.game-ring .seat:not(.chair), .game-ring .judge')].filter(s => { const a = s.getBoundingClientRect(); return cards.some(b => a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top); }).length;
     });
     console.log(`  table at ${w}x${h}: ${ring.join('x')}, seats covering cards: ${hits}`);
     if (hits) throw new Error('seat covers a card at ' + w + 'x' + h);

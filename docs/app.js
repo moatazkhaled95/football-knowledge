@@ -365,9 +365,11 @@ function seatsHTML(v) {
     }
     const sub = turn ? (v.phase === 'play' ? 'choosing a card' : v.phase === 'answer' ? 'answering…' : 'time’s up')
       : [p.id === v.hostId ? 'host' : '', p.online ? '' : 'offline'].filter(Boolean).join(' · ');
-    html += `<div class="seat${turn ? ' turn' : ''}${p.online ? '' : ' offline'}${p.id === myPid ? ' me' : ''}${judge ? ' judging' : ''}" style="${seatPos(p.seat, total)}">
-      <div class="chip"><span class="mini" title="${p.count} card${p.count === 1 ? '' : 's'}">${p.count}</span><span class="nm">${n}</span>${judge}</div>
-      ${sub ? `<span class="sub">${esc(sub)}</span>` : ''}
+    // judge buttons hang just outside the seat box: above it for seats along the top, below it otherwise
+    const atTop = Math.cos(p.seat * Math.PI * 2 / total) > 0.5;
+    html += `<div class="seat${turn ? ' turn' : ''}${p.online ? '' : ' offline'}${p.id === myPid ? ' me' : ''}${judge ? ' judging' : ''}${atTop ? ' at-top' : ''}" style="${seatPos(p.seat, total)}">
+      <div class="chip"><span class="mini" title="${p.count} card${p.count === 1 ? '' : 's'}">${p.count}</span><span class="nm">${n}</span></div>
+      ${sub ? `<span class="sub">${esc(sub)}</span>` : ''}${judge}
     </div>`;
   }
   return html;

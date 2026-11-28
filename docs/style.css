@@ -312,3 +312,9 @@ dialog::backdrop{background:rgba(5,15,10,.7)}
 }
 .game-wrap{width:100%}
 .jb:disabled{opacity:.35;cursor:not-allowed;filter:grayscale(.6)}
+
+/* judge buttons attached outside the seat box */
+.game-ring .seat .judge{position:absolute;left:50%;top:calc(100% + 6px);transform:translateX(-50%);margin:0;display:flex;gap:6px;flex-wrap:nowrap;
+  padding:5px;border-radius:12px;background:rgba(8,26,18,.92);border:1px solid var(--line-strong);box-shadow:0 8px 18px -8px rgba(0,0,0,.7);white-space:nowrap}
+.game-ring .seat.at-top .judge{top:auto;bottom:calc(100% + 6px)}
+.game-ring .seat.judging{z-index:4}
