@@ -1633,6 +1633,7 @@ export function judge(st, p, pid, verdict, now = Date.now()) {
     st.cur = idx(st, target); st.phase = 'play'; st.deadline = now + st.settings.turnSecs * 1000;
     return;
   }
+  if (st.phase === 'play' && verdict === 'none' && st.players[st.cur].id === target.id) return penalty(st, target, 1, 'timeout', `No answer from ${target.name}.`, now);
   if (st.phase !== 'answer' && st.phase !== 'judge') fail(st.phase === 'play' ? `${st.players[st.cur].name} hasn’t played a card yet.` : 'There’s nothing to judge right now.');
   if (st.players[st.cur].id !== target.id) fail(`It’s ${st.players[st.cur].name}’s turn, not ${target.name}’s.`);
   if (verdict === 'wrong') return penalty(st, target, 2, 'wrong', `Wrong answer from ${target.name}.`, now);

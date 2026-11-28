@@ -75,6 +75,13 @@ for (let g = 0; g < 300; g++) {
     }
     else if (roll < 0.05) { now = st.deadline + 1; G.tick(st, now); stats.timeout++; if (st.phase === 'judge') throw new Error('play-phase timeout should not wait for verdict'); }
     else if (roll < 0.08) { G.giveUp(st, p, now); stats.pass++; }
+    else if (roll < 0.10) { // host taps "No answer" before a card is played: draw 1, next player
+      const hostP = st.players.find(x => x.id === st.hostId), n0 = p.hand.length, i0 = st.cur;
+      expectFail(() => G.judge(st, hostP, p.id, 'right', now)); expectFail(() => G.judge(st, hostP, p.id, 'wrong', now));
+      G.judge(st, hostP, p.id, 'none', now);
+      if (st.phase !== 'over' && (p.hand.length !== n0 + 1 || st.cur === i0)) throw new Error('early no-answer failed');
+      stats.timeout++;
+    }
     else {
       const { c, f } = bestCard(st, p);
       if (!c) { G.giveUp(st, p, now); stats.pass++; check(st, 'pass'); continue; }

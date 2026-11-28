@@ -354,11 +354,15 @@ function seatsHTML(v) {
         <button type="button" class="jb ok" data-judge="right" data-pid="${esc(p.id)}" aria-label="${n} said a right answer first" title="Right: ${n} kicks off">✓</button>
         <button type="button" class="jb bad" data-judge="wrong" data-pid="${esc(p.id)}" aria-label="${n} is wrong, keep trying" title="Wrong: keep trying (no penalty)">✗</button>
       </span>`;
-    else if (isHost && turn && (v.phase === 'answer' || v.phase === 'judge')) judge = `<span class="judge">
-        <button type="button" class="jb ok" data-judge="right" data-pid="${esc(p.id)}" aria-label="${n} is right" title="Right">✓</button>
-        <button type="button" class="jb bad" data-judge="wrong" data-pid="${esc(p.id)}" aria-label="${n} is wrong, draws 2" title="Wrong: draws 2">✗</button>
-        ${v.phase === 'judge' ? `<button type="button" class="jb none" data-judge="none" data-pid="${esc(p.id)}" title="No answer: draws 1">No answer</button>` : ''}
+    else if (isHost && turn) {
+      // always beside the player whose turn it is; ✓ and ✗ wait until they've played a card
+      const noCard = v.phase === 'play' ? 'disabled title="Waiting for a card to be played"' : '';
+      judge = `<span class="judge">
+        <button type="button" class="jb ok" data-judge="right" data-pid="${esc(p.id)}" aria-label="${n} is right" ${noCard || 'title="Right"'}>✓</button>
+        <button type="button" class="jb bad" data-judge="wrong" data-pid="${esc(p.id)}" aria-label="${n} is wrong, draws 2" ${noCard || 'title="Wrong: draws 2"'}>✗</button>
+        <button type="button" class="jb none" data-judge="none" data-pid="${esc(p.id)}" title="No answer: draws 1">No answer</button>
       </span>`;
+    }
     const sub = turn ? (v.phase === 'play' ? 'choosing a card' : v.phase === 'answer' ? 'answering…' : 'time’s up')
       : [p.id === v.hostId ? 'host' : '', p.online ? '' : 'offline'].filter(Boolean).join(' · ');
     html += `<div class="seat${turn ? ' turn' : ''}${p.online ? '' : ' offline'}${p.id === myPid ? ' me' : ''}${judge ? ' judging' : ''}" style="${seatPos(p.seat, total)}">

@@ -167,6 +167,13 @@ try {
       step(`${cur.name} pressed “${label}”: ${target.name} drew ${n}`);
       didRef = true; turns++; continue;
     }
+    // judge buttons sit beside the current player all turn; ✓/✗ disabled until a card is played
+    if (turns === 1) {
+      await host.waitForSelector(`.jb.none[data-pid="${cur.id}"]`, { timeout: 15000 });
+      const dis = await host.$$eval(`.jb[data-pid="${cur.id}"]`, bs => bs.map(b => b.disabled));
+      if (JSON.stringify(dis) !== '[true,true,false]') throw new Error('judge buttons before card: ' + dis);
+      step('✓ ✗ No answer shown beside ' + cur.name + ' before their card (✓ ✗ greyed out)');
+    }
     // choose a card that keeps the table solvable
     let pick = null, f = null;
     for (const c of cur.hand) {
