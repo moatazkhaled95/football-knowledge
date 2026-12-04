@@ -182,6 +182,21 @@ console.log('Spain/CB/ARG:', G.solutions({ ...ex, in: 'in.ES.1' }).map(p => p.na
   console.log('seat-count checks OK');
 }
 
+{ // intercept is still open after the timer, until the verdict
+  const { st, player: h } = G.newGame('LATE1', 'H', 2);
+  const a = G.join(st, 'A');
+  [h, a].forEach((p, i) => { G.sit(st, p, i); G.setReady(st, p, true); });
+  G.start(st, h, 0);
+  const cur = st.players[st.cur], other = st.players.find(p => p !== cur);
+  other.hand[0] = 'pow.I.9';
+  const table = JSON.stringify(st.table), card = cur.hand.find(c => G.cardCat(c) !== 'pow');
+  G.play(st, cur, card, 0);
+  G.tick(st, st.deadline + 1);
+  G.play(st, other, 'pow.I.9', 0);
+  if (st.phase !== 'play' || st.players[st.cur] !== other || !cur.hand.includes(card) || JSON.stringify(st.table) !== table) throw new Error('intercept after time-up');
+  console.log('late intercept OK');
+}
+
 { // ties share the better place
   const { st, player: h } = G.newGame('TIES1', 'H', 4);
   const ps = [h, G.join(st, 'A'), G.join(st, 'B'), G.join(st, 'C')];

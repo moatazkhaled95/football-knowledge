@@ -171,7 +171,7 @@ try {
     if (turns === 1) {
       await host.waitForSelector(`.jb.none[data-pid="${cur.id}"]`, { timeout: 15000 });
       const dis = await host.$$eval(`.jb[data-pid="${cur.id}"]`, bs => bs.map(b => b.disabled));
-      if (JSON.stringify(dis) !== '[true,true,false]') throw new Error('judge buttons before card: ' + dis);
+      if (JSON.stringify(dis) !== '[true,true,false]' || (await host.$$('.game-ring .seat .judge')).length !== 3) throw new Error('judge buttons before card: ' + dis);
       step('✓ ✗ No answer shown beside ' + cur.name + ' before their card (✓ ✗ greyed out)');
     }
     // choose a card that keeps the table solvable

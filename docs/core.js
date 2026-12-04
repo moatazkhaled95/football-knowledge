@@ -1538,11 +1538,11 @@ function playPower(st, p, cardId, now) {
   if (p.hand.length === 1) fail('You can’t finish on a power card. Play a category card, or pass.');
   const cur = st.players[st.cur];
   if (k === 'I') {
-    if (st.phase !== 'play' && st.phase !== 'answer') fail('You can only intercept during someone else’s turn.');
+    if (!['play', 'answer', 'judge'].includes(st.phase)) fail('You can only intercept during someone else’s turn.');
     if (cur.id === p.id) fail('You can’t intercept your own turn.');
     p.hand.splice(i, 1); st.discard.push(cardId); st.power = { card: cardId, pid: p.id };
     // they already played a card this turn: it goes back to their hand and the table is put back
-    const lp = st.phase === 'answer' && st.lastPlay && st.lastPlay.pid === cur.id ? st.lastPlay : null;
+    const lp = st.phase !== 'play' && st.lastPlay && st.lastPlay.pid === cur.id ? st.lastPlay : null;
     if (lp) {
       cur.hand.push(lp.card);
       st.table[lp.cat] = lp.replaced;

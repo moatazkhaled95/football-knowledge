@@ -128,7 +128,9 @@ function hostHandle(conn, msg) {
     if (msg.t === 'hello') {
       let p = typeof msg.token === 'string' && G.byToken(st, msg.token);
       if (!p) {
-        if (!msg.name) throw new G.GameError('Your seat in this room no longer exists. Join again with your name.');
+        // a token we no longer know means this player was removed while away
+        if (msg.token) { safeSend(conn, { t: 'kicked' }); conns.delete(conn.connectionId); return; }
+        if (!msg.name) throw new G.GameError('Enter your name to join.');
         p = G.join(st, msg.name);
       }
       // drop older connections of the same player (e.g. refreshed tab)
@@ -169,7 +171,7 @@ function applyAct(p, msg) {
     case 'giveup': G.giveUp(st, p, now); break;
     case 'leave': {
       G.leave(st, p, now);
-      for (const [id, v] of conns) if (v.pid === p.id) { safeSend(v.conn, { t: 'left' }); conns.delete(id); }
+      for (const [id, v] of conns) if (v.pid === p.id) conns.delete(id); // the reply still goes out on this connection
       break;
     }
     case 'kick': {
@@ -198,15 +200,17 @@ function pushViews() {
 
 /* ---------------- networking: guest ---------------- */
 function becomeGuest(roomCode, token, name) {
-  role = 'guest'; code = roomCode; myToken = token; pendingName = name;
+  dropGuestPeer();
+  role = 'guest'; code = roomCode; myToken = token; pendingName = name; closedForGood = false;
   history.replaceState(null, '', '?room=' + code);
   connBanner('Connecting to the room…');
-  peer = new Peer(PEER_OPTS);
-  peer.on('open', dial);
-  peer.on('disconnected', () => { if (!closedForGood) setTimeout(() => { try { peer.reconnect(); } catch {} }, 1500); });
-  peer.on('error', e => {
+  const mine = peer = new Peer(PEER_OPTS);
+  mine.on('open', () => { if (mine === peer) dial(); });
+  mine.on('disconnected', () => { if (mine === peer && !closedForGood) setTimeout(() => { if (mine === peer) try { mine.reconnect(); } catch {} }, 1500); });
+  mine.on('error', e => {
+    if (mine !== peer) return;
     if (e.type === 'peer-unavailable') {
-      if (!view) { connBanner(''); if (!myToken) { show('home'); $('#joinError').textContent = `Room ${code} isn't open. Check the code, or ask the host to open their page.`; peer.destroy(); return; } }
+      if (!view) { connBanner(''); if (!myToken) { show('home'); $('#joinError').textContent = `Room ${code} isn't open. Check the code, or ask the host to open their page.`; dropGuestPeer(); return; } }
       connBanner('The host is offline. Waiting for them to come back…');
       scheduleRedial(4000); return;
     }
@@ -214,9 +218,14 @@ function becomeGuest(roomCode, token, name) {
     console.warn('peer error', e.type, e);
   });
 }
+function dropGuestPeer() {
+  clearTimeout(redialTimer);
+  const old = peer; peer = null; hostConn = null;
+  if (old) try { old.destroy(); } catch {}
+}
 function scheduleRedial(ms) { if (closedForGood) return; clearTimeout(redialTimer); redialTimer = setTimeout(dial, ms); }
 function dial() {
-  if (closedForGood) return;
+  if (closedForGood || !peer || peer.destroyed) return;
   if (peer.disconnected) { try { peer.reconnect(); } catch {} scheduleRedial(2000); return; }
   try { hostConn && hostConn.close(); } catch {}
   const c = peer.connect(PREFIX + code, { reliable: true });
@@ -240,11 +249,11 @@ function onHostMsg(m) {
     }
     return;
   }
-  if (m.t === 'kicked' || m.t === 'left' || m.t === 'closed') {
+  if (m.t === 'kicked' || m.t === 'closed') {
     closedForGood = true; store.del(guestKey(code)); try { peer.destroy(); } catch {}
     connBanner('');
-    message(m.t === 'kicked' ? 'You were removed from the room' : m.t === 'closed' ? 'The host closed the room' : 'You left the game',
-      m.t === 'left' ? 'Thanks for playing.' : 'Ask the host for a new link if you want to play again.');
+    message(m.t === 'kicked' ? 'You were removed from the room' : 'The host closed the room',
+      'Ask the host for a new link if you want to play again.');
   }
 }
 
@@ -349,27 +358,20 @@ function seatsHTML(v) {
   for (const p of v.players) {
     const turn = p.id === v.cur && ['play', 'answer', 'judge'].includes(v.phase);
     const n = esc(p.name);
+    // the room creator has ✓ ✗ under every name; they light up for whoever can be judged right now
     let judge = '';
-    if (isHost && v.phase === 'opening') judge = `<span class="judge">
-        <button type="button" class="jb ok" data-judge="right" data-pid="${esc(p.id)}" aria-label="${n} said a right answer first" title="Right: ${n} kicks off">✓</button>
-        <button type="button" class="jb bad" data-judge="wrong" data-pid="${esc(p.id)}" aria-label="${n} is wrong, keep trying" title="Wrong: keep trying (no penalty)">✗</button>
-      </span>`;
-    else if (isHost && turn) {
-      // always beside the player whose turn it is; ✓ and ✗ wait until they've played a card
-      const noCard = v.phase === 'play' ? 'disabled title="Waiting for a card to be played"' : '';
-      judge = `<span class="judge">
-        <button type="button" class="jb ok" data-judge="right" data-pid="${esc(p.id)}" aria-label="${n} is right" ${noCard || 'title="Right"'}>✓</button>
-        <button type="button" class="jb bad" data-judge="wrong" data-pid="${esc(p.id)}" aria-label="${n} is wrong, draws 2" ${noCard || 'title="Wrong: draws 2"'}>✗</button>
-        <button type="button" class="jb none" data-judge="none" data-pid="${esc(p.id)}" title="No answer: draws 1">No answer</button>
-      </span>`;
+    if (isHost) {
+      const opening = v.phase === 'opening';
+      const played = opening || (turn && v.phase !== 'play');
+      const btn = (verdict, cls, face, on, title) => `<button type="button" class="jb ${cls}" data-judge="${verdict}" data-pid="${esc(p.id)}" aria-label="${n}: ${title}" title="${title}" ${on ? '' : 'disabled'}>${face}</button>`;
+      judge = `<span class="judge">${btn('right', 'ok', '✓', played, 'Right')}${btn('wrong', 'bad', '✗', played, opening ? 'Wrong: keep trying' : 'Wrong: draws 2')}${btn('none', 'none', 'No answer', turn, 'No answer: draws 1')}</span>`;
     }
     const sub = turn ? (v.phase === 'play' ? 'choosing a card' : v.phase === 'answer' ? 'answering…' : 'time’s up')
       : [p.id === v.hostId ? 'host' : '', p.online ? '' : 'offline'].filter(Boolean).join(' · ');
-    // judge buttons hang just outside the seat box: above it for seats along the top, below it otherwise
-    const atTop = Math.cos(p.seat * Math.PI * 2 / total) > 0.5;
-    html += `<div class="seat${turn ? ' turn' : ''}${p.online ? '' : ' offline'}${p.id === myPid ? ' me' : ''}${judge ? ' judging' : ''}${atTop ? ' at-top' : ''}" style="${seatPos(p.seat, total)}">
+    const kick = isHost && p.id !== myPid ? `<button type="button" class="kick" data-kick="${esc(p.id)}" aria-label="Remove ${n}" title="Remove ${n}">×</button>` : '';
+    html += `<div class="seat player${isHost ? ' judging' : ''}${turn ? ' turn' : ''}${p.online ? '' : ' offline'}${p.id === myPid ? ' me' : ''}" style="${seatPos(p.seat, total).replace(/left:([^;]+);/, 'left:clamp(calc(var(--sw) / 2 - 10px),$1,calc(100% - var(--sw) / 2 + 10px));')}">
       <div class="chip"><span class="mini" title="${p.count} card${p.count === 1 ? '' : 's'}">${p.count}</span><span class="nm">${n}</span></div>
-      ${sub ? `<span class="sub">${esc(sub)}</span>` : ''}${judge}
+      <span class="sub">${esc(sub) || '&nbsp;'}</span>${judge}${kick}
     </div>`;
   }
   return html;
@@ -559,14 +561,19 @@ document.addEventListener('click', async e => {
   }
   if (t.dataset.seats) { doAct('settings', { v: { seats: +t.dataset.seats } }); return; }
   if (t.dataset.secs) { doAct('settings', { v: { turnSecs: +t.dataset.secs } }); return; }
-  if (t.dataset.kick) { doAct('kick', { pid: t.dataset.kick }); return; }
+  if (t.dataset.kick) {
+    const pid = t.dataset.kick;
+    if (view.phase === 'lobby') doAct('kick', { pid });
+    else ask(`Remove ${nameOf(pid)}?`, 'They leave this game and can’t come back until you’re in the lobby again.', 'Remove', () => doAct('kick', { pid }));
+    return;
+  }
   if (t.id === 'readyBtn') { const me = view.players.find(p => p.id === myPid); doAct('ready', { v: !me.ready }); return; }
   if (t.id === 'startBtn') { doAct('start'); return; }
   if (t.id === 'rematchBtn') { doAct('rematch'); return; }
   if (t.id === 'nextGameBtn') { doAct('nextGame'); return; }
   if (t.id === 'endSessionBtn') { doAct('endSession'); return; }
   if (t.id === 'newSessionBtn') { doAct('newSession'); return; }
-  if (t.id === 'lobbyLeave' || t.id === 'leaveBtn' || t.id === 'overLeave' || t.id === 'closeRoom') { leaveRoom(); return; }
+  if (t.id === 'lobbyLeave' || t.id === 'leaveBtn' || t.id === 'overLeave' || t.id === 'closeRoom') { confirmLeave(); return; }
   if (t.id === 'giveUp') { const r = await doAct('giveup'); if (!r.error) feedback('You passed and drew 1 card.', 'bad'); return; }
   if (t.dataset.card) {
     if (!usable(t.dataset.card)) return;
@@ -582,7 +589,7 @@ function usable(id) {
   const v = view, mine = v.cur === myPid;
   if (G.cardCat(id) !== 'pow') return v.phase === 'play' && mine;
   if (v.hand.length < 2) return false; // can't finish on a power card
-  if (G.cardKey(id) === 'I') return (v.phase === 'play' || v.phase === 'answer') && !mine;
+  if (G.cardKey(id) === 'I') return ['play', 'answer', 'judge'].includes(v.phase) && !mine;
   return v.phase === 'play' && mine;
 }
 async function playSelected() {
@@ -593,6 +600,16 @@ async function playSelected() {
   if (G.cardCat(card) !== 'pow') feedback(`You played ${G.cardName(card)}. Now say a footballer out loud.`, 'info');
   else if (k === 'I') feedback('You intercepted! Play a card, then say a footballer out loud.', 'good');
   else feedback(`You played a ${G.cardName(card).toLowerCase()}. Your turn is over.`, 'info');
+}
+let onYes = null;
+function ask(title, text, yes, fn) {
+  $('#askTitle').textContent = title; $('#askText').textContent = text; $('#askYes').textContent = yes;
+  onYes = fn; $('#ask').returnValue = ''; $('#ask').showModal();
+}
+function confirmLeave() {
+  if (role === 'host') ask('Close the room?', 'This ends the game for everyone and clears the points.', 'Close room', leaveRoom);
+  else if (view && view.phase === 'final') leaveRoom();
+  else ask('Leave the game?', view && view.phase !== 'lobby' ? 'You can’t rejoin until the host is back in the lobby.' : 'You’ll give up your seat.', 'Leave', leaveRoom);
 }
 function leaveRoom() {
   if (role === 'host') {
@@ -622,11 +639,11 @@ $('#joinForm').addEventListener('submit', e => {
   if (!name) return;
   store.set('fk_name', name);
   $('#joinError').textContent = '';
-  closedForGood = false;
-  if (peer) { try { peer.destroy(); } catch {} }
   becomeGuest(c, null, name);
 });
 $('#joinCode').addEventListener('input', e => { e.target.value = e.target.value.toUpperCase(); });
+
+$('#ask').addEventListener('close', () => { const fn = onYes; onYes = null; if ($('#ask').returnValue === 'yes' && fn) fn(); });
 
 function boot() {
   $('#heroCards').innerHTML = ['in.EN.1', 'pos.CB.1', 'nat.ARG.1'].map(id => cardHTML(id, 'sm')).join('');
