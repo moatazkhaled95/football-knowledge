@@ -435,9 +435,10 @@ function renderGame() {
     pb.hidden = false;
   } else { pb.hidden = true; delete pb.dataset.card; }
   $('#handHint').textContent = selected
-    ? (G.cardCat(selected) === 'pow' ? G.POWER_TEXT[G.cardKey(selected)] : `Tap the highlighted ${G.CATS[G.cardCat(selected)].label} slot (or tap the card again) to play it.`)
+    ? (G.cardCat(selected) === 'pow' ? G.POWER_TEXT[G.cardKey(selected)] : `Tap the highlighted ${G.CATS[G.cardCat(selected)].label} slot to play it, or tap the card again to unchoose it.`)
     : v.phase === 'play' && isMyTurn ? 'Pick a card to play.'
     : interceptCard ? `You can intercept ${curName} right now.` : '';
+  $('#unpick').hidden = !selected;
   $('#giveUp').hidden = !(isMyTurn && v.phase === 'play'); // no passing after playing a card
   // history
   $('#history').innerHTML = v.history.length ? v.history.map(h => {
@@ -535,13 +536,12 @@ addEventListener('resize', () => { clearTimeout(resizeT); resizeT = setTimeout((
 
 function tickClock() {
   if (!view || view.phase === 'lobby') return;
-  const fill = $('#fill'), secs = $('#secs');
-  if (view.phase === 'judge') { fill.style.transform = 'scaleX(0)'; secs.textContent = '0'; return; }
-  if (view.remainingMs == null || view.phase === 'over') { fill.style.transform = 'scaleX(0)'; secs.textContent = '–'; return; }
+  const clock = $('#clock'), secs = $('#secs');
+  const set = (frac, text, cls = '') => { clock.style.setProperty('--p', frac); clock.className = 'clock' + cls; secs.textContent = text; };
+  if (view.phase === 'judge') return set(0, '0', ' danger');
+  if (view.remainingMs == null || view.phase === 'over') return set(0, '–');
   const left = Math.max(0, view.remainingMs - (performance.now() - viewAt));
-  fill.style.transform = `scaleX(${Math.min(1, left / view.totalMs)})`;
-  fill.className = 'fill' + (left <= 5000 ? ' danger' : left <= 10000 ? ' warn' : '');
-  secs.textContent = Math.ceil(left / 1000);
+  set(Math.min(1, left / view.totalMs), Math.ceil(left / 1000), left <= 5000 ? ' danger' : left <= 10000 ? ' warn' : '');
 }
 setInterval(tickClock, 200);
 
@@ -575,12 +575,12 @@ document.addEventListener('click', async e => {
   if (t.id === 'newSessionBtn') { doAct('newSession'); return; }
   if (t.id === 'lobbyLeave' || t.id === 'leaveBtn' || t.id === 'overLeave' || t.id === 'closeRoom') { confirmLeave(); return; }
   if (t.id === 'giveUp') { const r = await doAct('giveup'); if (!r.error) feedback('You passed and drew 1 card.', 'bad'); return; }
+  if (t.id === 'powerBtn' && t.dataset.card) { selected = t.dataset.card; playSelected(); return; }
   if (t.dataset.card) {
     if (!usable(t.dataset.card)) return;
-    if (selected === t.dataset.card) { playSelected(); return; }
-    selected = t.dataset.card; renderGame(); return;
+    selected = selected === t.dataset.card ? null : t.dataset.card; renderGame(); return; // tap again to unchoose
   }
-  if (t.id === 'powerBtn' && t.dataset.card) { selected = t.dataset.card; playSelected(); return; }
+  if (t.id === 'unpick') { selected = null; renderGame(); return; }
   if (t.dataset.slot && selected && G.cardCat(selected) === t.dataset.slot) { playSelected(); return; }
 });
 // can this card be played by me right now?

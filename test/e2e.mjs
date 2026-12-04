@@ -191,6 +191,17 @@ try {
     await page.$eval(`#hand [data-card="${pick}"]`, el => el.scrollIntoView({ block: 'center', inline: 'center' }));
     await sleep(150);
     await page.click(`#hand [data-card="${pick}"]`);
+    if (turns === 0) {
+      // tapping the card again, or ✕ Unchoose, puts it back without playing it
+      for (const undo of [`#hand [data-card="${pick}"]`, '#unpick']) {
+        await page.waitForSelector('#hand .card.sel', { timeout: 5000 });
+        await page.$eval(undo, el => el.click());
+        await page.waitForFunction(() => !document.querySelector('#hand .card.sel') && document.querySelector('#unpick').hidden, { timeout: 5000 });
+        if ((await hostState()).phase !== 'play') throw new Error('unchoose played the card');
+        await page.$eval(`#hand [data-card="${pick}"]`, el => el.click());
+      }
+      step('card unchosen by tapping again and with ✕ Unchoose');
+    }
     await page.waitForSelector(`.slot.target[data-slot="${G.cardCat(pick)}"]`, { timeout: 5000 });
     await page.click(`.slot.target[data-slot="${G.cardCat(pick)}"]`);
     for (let i = 0; i < 50 && (await hostState()).phase !== 'answer'; i++) await sleep(200);

@@ -94,7 +94,7 @@
     <div class="game-main">
       <header class="topbar">
         <div class="tb-left"><span class="tag" id="gCode"></span><button class="link" type="button" data-open-rules>Rules</button></div>
-        <div class="clock" aria-live="off"><div class="track"><div class="fill" id="fill"></div></div><div class="secs" id="secs">–</div></div>
+        <div class="clock" id="clock" role="timer" aria-live="off"><div class="secs" id="secs">–</div></div>
       </header>
       <p class="banner" id="banner"></p>
 
@@ -113,7 +113,8 @@
           <div class="hand-tools">
             <span class="hint" id="handHint"></span>
             <button class="btn small" type="button" id="powerBtn" hidden></button>
-            <button class="btn ghost small" type="button" id="giveUp">Pass (draw 1)</button>
+            <button class="btn ghost small" type="button" id="unpick" hidden>✕ Unchoose</button>
+            <button class="btn ghost small" type="button" id="giveUp">Don’t play: pass (draw 1)</button>
           </div>
         </div>
         <div class="hand" id="hand"></div>

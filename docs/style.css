@@ -107,11 +107,13 @@ input::placeholder{color:var(--muted)}
 .game-main{display:flex;flex-direction:column;gap:14px;min-width:0}
 .topbar{display:flex;align-items:center;gap:16px;flex-wrap:wrap}
 .tb-left{display:flex;align-items:center;gap:12px}
-.clock{flex:1;display:flex;align-items:center;gap:12px;min-width:180px}
-.track{flex:1;height:10px;border-radius:99px;background:rgba(0,0,0,.35);overflow:hidden}
-.fill{height:100%;width:100%;background:var(--chalk);transform-origin:left;transition:background .3s}
-.fill.warn{background:var(--yellow)} .fill.danger{background:var(--red)}
-.secs{font-family:var(--display);font-size:30px;min-width:2.4ch;text-align:right;font-variant-numeric:tabular-nums}
+/* round countdown, pinned top right so it stays in view while scrolling */
+.clock{--p:0;--tc:var(--chalk);--d:96px;position:fixed;top:max(12px,env(safe-area-inset-top));right:max(12px,env(safe-area-inset-right));z-index:30;
+  width:var(--d);height:var(--d);border-radius:50%;display:grid;place-items:center;pointer-events:none;
+  background:radial-gradient(closest-side,var(--ink) 76%,transparent 78% 98%,var(--ink) 100%),conic-gradient(var(--tc) calc(var(--p)*1turn),#3d5a4b 0);
+  box-shadow:0 8px 22px -6px rgba(0,0,0,.65)}
+.clock.warn{--tc:var(--yellow)} .clock.danger{--tc:var(--red)}
+.secs{font-family:var(--display);font-size:calc(var(--d)*.4);line-height:1;font-variant-numeric:tabular-nums;color:var(--tc)}
 .feedback{text-align:center;min-height:1.5em;max-width:680px;margin:-4px auto 0}
 .feedback.good{color:var(--good)} .feedback.bad{color:#ffb4a6} .feedback.info{color:var(--muted)}
 .hand-area{display:flex;flex-direction:column;gap:10px;border-top:2px solid var(--line);padding-top:14px}
@@ -311,7 +313,8 @@ dialog::backdrop{background:rgba(5,15,10,.7)}
   .game-ring .felt{left:7%;right:7%;top:12%;bottom:12%}
 }
 .game-wrap{width:100%}
-.jb:disabled{opacity:.35;cursor:not-allowed;filter:grayscale(.6)}
+.jb:disabled{cursor:not-allowed;filter:none;background:rgba(255,255,255,.07);box-shadow:inset 0 0 0 1.5px currentColor}
+.jb.ok:disabled{color:#7fd69a} .jb.bad:disabled{color:#ff8a76} .jb.none:disabled{color:#c9d3cb}
 
 /* player boxes: one fixed size for the whole game, ✓ ✗ under the name */
 .game-ring{--sw:clamp(158px,16cqw,210px)}
@@ -324,9 +327,8 @@ dialog::backdrop{background:rgba(5,15,10,.7)}
 .game-ring .seat .jb{height:32px;min-width:0;padding:0;font-size:18px}
 .game-ring .seat .jb.none{font-size:11px;line-height:1.05;letter-spacing:.03em;white-space:normal}
 .game-ring .seat.me .nm::after{content:none}
-.seat .kick{position:absolute;top:-9px;right:-9px;width:22px;height:22px;border-radius:50%;border:1px solid var(--line-strong);background:var(--ink);color:var(--chalk);font-size:15px;line-height:1;padding:0}
-.seat .kick:hover{background:var(--red)}
-.seat.offline .kick{border-color:#ffb4a6}
+.seat .kick{position:absolute;top:-11px;right:-11px;width:26px;height:26px;border-radius:50%;border:2px solid #fff;background:#d6452f;color:#fff;font-size:19px;font-weight:800;line-height:1;padding:0;box-shadow:0 2px 6px rgba(0,0,0,.5)}
+.seat .kick:hover{filter:brightness(1.15)}
 @media (max-width:720px){
   .game-ring{--sw:100px}
   .game-ring .slots{gap:6px 8px}
@@ -341,3 +343,11 @@ dialog::backdrop{background:rgba(5,15,10,.7)}
 }
 .ask-actions{display:flex;gap:10px;flex-wrap:wrap}
 .rules-body .ask-actions .btn.cancel{background:transparent;color:var(--ink);border:1px solid var(--ink-soft)}
+
+/* keep a free strip for the round timer, and leave room under the table for your hand */
+@media (min-width:960px) and (max-width:1479px){ .game-wrap{padding-right:104px} }
+@media (min-width:721px) and (orientation:landscape){ .game-ring{min-height:480px;max-height:max(480px,calc(100vh - 370px))} .game-ring .card.lg{--w:min(12.5cqw,26cqh,175px)} }
+@media (max-width:720px){
+  .clock{--d:60px;top:max(6px,env(safe-area-inset-top));right:max(6px,env(safe-area-inset-right))}
+  .topbar{min-height:52px;padding-right:64px}
+}
