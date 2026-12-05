@@ -10,7 +10,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Anton&family=Barlow:wght@400;500;600;700&family=Barlow+Condensed:wght@500;600;700&display=swap">
-<link rel="stylesheet" href="style.css?v=2">
+<link rel="stylesheet" href="style.css?v=3">
 <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
 </head>
 <body>
@@ -187,7 +187,7 @@
       <li><b>Kick-off.</b> A random player is picked to start. They play the first card.</li>
       <li><b>Your turn.</b> Play one card from your hand onto the slot of its own category. It replaces the card there. Then say a footballer who fits all three cards on the table.</li>
       <li><b>Penalties.</b> You don't play a card in time, or you pass instead of playing a card: draw 1. Once you've played a card you can't pass: the room creator must tick ✓ or ✗. If the timer runs out after you played a card, the room creator decides: ✓ right, ✗ wrong, or no answer (draw 1). Wrong answer, or a footballer already used this game: draw 2.</li>
-      <li><b>Winning.</b> Play your last card and name a correct footballer to win. You can't finish on a power card.</li>
+      <li><b>Winning.</b> Play your last card and name a correct footballer to win. You can also win with a power card (see below).</li>
       <li><b>Points.</b> When someone wins, everyone else is placed by how many cards they have left (same cards, same place). Points per place: 1st 10, 2nd 7, 3rd 5, 4th 3, 5th 2, 6th 1, 7th and 8th 0. Points add up over the session's games until the room creator ends the session.</li>
     </ol>
     <h3>Power cards</h3>
@@ -195,6 +195,7 @@
       <li><b>Yellow Card:</b> play it on your turn instead of a normal card. The next player draws 2. Your turn ends without naming a footballer.</li>
       <li><b>Red Card:</b> the same, but the next player draws 3.</li>
       <li><b>Intercept:</b> play it during someone else's turn, before the room creator ticks their answer. You take over their turn: play a card and name a footballer instead of them. If they already played a card, it goes back to their hand and the table is put back as it was (no penalty for them). Play continues from you.</li>
+      <li><b>Winning with a power card:</b> if a Yellow or Red Card is your last card, play it on your turn: the next player draws and you win. If Intercept is your last card, take someone's turn and name a footballer who fits the three cards on the table: ✓ you win; wrong or no answer, you draw 3.</li>
     </ul>
     <h3>What the cards mean</h3>
     <ul>
@@ -214,6 +215,6 @@
   </form>
 </dialog>
 
-<script type="module" src="app.js?v=2"></script>
+<script type="module" src="app.js?v=3"></script>
 </body>
 </html>

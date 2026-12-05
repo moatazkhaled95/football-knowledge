@@ -1,7 +1,7 @@
 // Football Knowledge — UI + peer-to-peer networking.
 // The room creator's browser is the "host": it holds the full game state and runs the rules (core.js).
 // Everyone else connects to it over WebRTC (PeerJS) and only ever receives their own view.
-import * as G from './core.js';
+import * as G from './core.js?v=3';
 
 const PREFIX = 'fk-knowledge-v1-';
 const $ = s => document.querySelector(s);
@@ -364,7 +364,7 @@ function seatsHTML(v) {
       const opening = v.phase === 'opening';
       const played = opening || (turn && v.phase !== 'play');
       const btn = (verdict, cls, face, on, title) => `<button type="button" class="jb ${cls}" data-judge="${verdict}" data-pid="${esc(p.id)}" aria-label="${n}: ${title}" title="${title}" ${on ? '' : 'disabled'}>${face}</button>`;
-      judge = `<span class="judge">${btn('right', 'ok', '✓', played, 'Right')}${btn('wrong', 'bad', '✗', played, opening ? 'Wrong: keep trying' : 'Wrong: draws 2')}${btn('none', 'none', 'No answer', turn, 'No answer: draws 1')}</span>`;
+      judge = `<span class="judge">${btn('right', 'ok', '✓', played, 'Right')}${btn('wrong', 'bad', '✗', played, opening ? 'Wrong: keep trying' : `Wrong: draws ${v.lastIcp === p.id ? 3 : 2}`)}${btn('none', 'none', 'No answer', turn, `No answer: draws ${v.lastIcp === p.id ? 3 : 1}`)}</span>`;
     }
     const sub = turn ? (v.phase === 'play' ? 'choosing a card' : v.phase === 'answer' ? 'answering…' : 'time’s up')
       : [p.id === v.hostId ? 'host' : '', p.online ? '' : 'offline'].filter(Boolean).join(' · ');
@@ -393,6 +393,7 @@ function renderGame() {
   else if (v.phase === 'judge') banner = isHost ? `<b>Time’s up for ${esc(curName)}.</b> Tick ✓ right, ✗ wrong (draws 2) or No answer (draws 1).`
     : `<b>Time’s up for ${esc(curName)}.</b> Waiting for ${esc(hostName)} to decide.`;
   else if (v.phase === 'over') banner = `<b>${esc(nameOf(v.winnerId))}</b> wins!`;
+  if (v.lastIcp && v.lastIcp === v.cur && ['answer', 'judge'].includes(v.phase)) banner = `<b>Last-card intercept!</b> ${isMyTurn ? 'Name' : esc(curName) + ' must name'} a footballer who fits the table. <b>✓</b> wins, a miss or no answer draws 3.${isHost ? ' You judge.' : ''}`;
   $('#banner').innerHTML = banner;
   // table: 3 category slots + the power spot
   if (selected && (!usable(selected) || !v.hand.includes(selected))) selected = null;
@@ -429,7 +430,8 @@ function renderGame() {
     const k = G.cardKey(pbCard);
     const curIdx = v.players.findIndex(p => p.id === v.cur);
     const nextName = v.players[(curIdx + 1) % v.players.length].name;
-    pb.textContent = k === 'I' ? `Intercept ${curName}!` : `Show ${nextName} a ${k === 'Y' ? 'yellow card (draws 2)' : 'red card (draws 3)'}`;
+    const last = v.hand.length === 1;
+    pb.textContent = k === 'I' ? `Intercept ${curName}${last ? ' to win' : ''}!` : `Show ${nextName} a ${k === 'Y' ? 'yellow card (draws 2)' : 'red card (draws 3)'}${last ? ' and win!' : ''}`;
     pb.className = 'btn small power-' + k;
     pb.dataset.card = pbCard;
     pb.hidden = false;
@@ -518,7 +520,7 @@ const POWER_INFO = {
   R: ['البطاقة الحمراء', ['العبها في <b>دورك أنت</b> بدلًا من بطاقة عادية.', 'اللاعب التالي على الطاولة يسحب <b>3 بطاقات</b>.', 'ينتهي دورك فورًا، ولا تحتاج أن تقول اسم لاعب.']],
   I: ['بطاقة الاعتراض (Intercept)', ['العبها في <b>دور لاعب آخر</b>، ولا تنتظر دورك.', 'بينما يختار بطاقته أو قبل أن يجيب، اضغط زر <b>Intercept!</b> فيُسحب منه الدور: أنت تلعب بطاقة وتقول اسم لاعب كرة بدلًا منه.', 'إذا كان قد لعب بطاقته بالفعل، تعود البطاقة إلى يده وترجع الطاولة كما كانت، ولا يسحب أي بطاقة.', 'بعد ذلك يكمل اللعب حول الطاولة من مقعدك.', 'لا يمكنك أن تعترض دورك أنت.']],
 };
-const POWER_COMMON = 'لا يمكنك إنهاء اللعبة ببطاقة قوة: يجب أن تبقى معك بطاقة أخرى على الأقل حتى تلعبها. بطاقات القوة التي تُلعب تظهر في الخانة الرابعة على الطاولة ليراها الجميع.';
+const POWER_COMMON = 'يمكنك الفوز ببطاقة قوة إذا كانت آخر بطاقة معك: الصفراء أو الحمراء تفوز بها فورًا. وبطاقة الاعتراض تأخذ بها الدور وتقول اسم لاعب يناسب البطاقات الموجودة على الطاولة: إن كانت إجابتك صحيحة تفوز، وإن أخطأت أو لم تُجب تسحب <b>3 بطاقات</b>. بطاقات القوة التي تُلعب تظهر في الخانة الرابعة على الطاولة ليراها الجميع.';
 function openInfo(k) {
   const p = t => t.map(x => `<p>${x}</p>`).join('');
   if (k === 'all') {
@@ -588,16 +590,16 @@ function usable(id) {
   if (!view || !id) return false;
   const v = view, mine = v.cur === myPid;
   if (G.cardCat(id) !== 'pow') return v.phase === 'play' && mine;
-  if (v.hand.length < 2) return false; // can't finish on a power card
   if (G.cardKey(id) === 'I') return ['play', 'answer', 'judge'].includes(v.phase) && !mine;
   return v.phase === 'play' && mine;
 }
 async function playSelected() {
-  const card = selected; selected = null;
+  const card = selected, last = view.hand.length === 1; selected = null;
   const r = await doAct('play', { card });
   if (r.error) { renderGame(); return; }
   const k = G.cardKey(card);
-  if (G.cardCat(card) !== 'pow') feedback(`You played ${G.cardName(card)}. Now say a footballer out loud.`, 'info');
+  if (last && G.cardCat(card) === 'pow') feedback(k === 'I' ? 'Last card! Name a footballer who fits the table to win. Miss and you draw 3.' : 'You won with your last card!', 'good');
+  else if (G.cardCat(card) !== 'pow') feedback(`You played ${G.cardName(card)}. Now say a footballer out loud.`, 'info');
   else if (k === 'I') feedback('You intercepted! Play a card, then say a footballer out loud.', 'good');
   else feedback(`You played a ${G.cardName(card).toLowerCase()}. Your turn is over.`, 'info');
 }

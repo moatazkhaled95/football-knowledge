@@ -56,7 +56,6 @@ for (let g = 0; g < 300; g++) {
     const card = (pl, k) => pl.hand.find(c => G.cardCat(c) === 'pow' && G.cardKey(c) === k);
     // power cards that must be refused
     if (card(p, 'I')) expectFail(() => G.play(st, p, card(p, 'I'), now)); // own turn
-    if (p.hand.length === 1 && G.cardCat(p.hand[0]) === 'pow') expectFail(() => G.play(st, p, p.hand[0], now)); // last card
     const other = st.players.find(x => x.id !== p.id);
     if (card(other, 'Y') && other.hand.length > 1) expectFail(() => G.play(st, other, card(other, 'Y'), now)); // not their turn
     if (interceptor && roll < 0.15) {
@@ -195,6 +194,38 @@ console.log('Spain/CB/ARG:', G.solutions({ ...ex, in: 'in.ES.1' }).map(p => p.na
   G.play(st, other, 'pow.I.9', 0);
   if (st.phase !== 'play' || st.players[st.cur] !== other || !cur.hand.includes(card) || JSON.stringify(st.table) !== table) throw new Error('intercept after time-up');
   console.log('late intercept OK');
+}
+
+{ // winning with a power card as the last card
+  const setup = card => {
+    const { st, player: h } = G.newGame('LAST1', 'H', 3);
+    const a = G.join(st, 'A'), b = G.join(st, 'B');
+    [h, a, b].forEach((p, i) => { G.sit(st, p, i); G.setReady(st, p, true); });
+    G.start(st, h, 0);
+    st.cur = 0; a.hand = [card];
+    return { st, h, a, b };
+  };
+  for (const [card, n] of [['pow.Y.9', 2], ['pow.R.9', 3]]) {
+    const { st, a, b } = setup(card); st.cur = 1;
+    G.play(st, a, card, 0);
+    if (st.phase !== 'over' || st.winnerId !== a.id || b.hand.length !== 7 + n) throw new Error('last card ' + card);
+  }
+  for (const [verdict, drawn] of [['right', 0], ['wrong', 3], ['none', 3], ['timeout', 3]]) {
+    const { st, h, a } = setup('pow.I.9');
+    const table = JSON.stringify(st.table), card = h.hand.find(c => G.cardCat(c) !== 'pow');
+    G.play(st, h, card, 0);
+    G.play(st, a, 'pow.I.9', 0);
+    if (st.phase !== 'answer' || st.players[st.cur] !== a || !h.hand.includes(card) || JSON.stringify(st.table) !== table) throw new Error('last intercept');
+    if (verdict === 'timeout') G.tick(st, st.deadline + 1);
+    G.judge(st, h, a.id, verdict === 'timeout' ? 'none' : verdict, 0);
+    if (verdict === 'right' ? st.winnerId !== a.id : st.phase !== 'play' || a.hand.length !== drawn || st.players[st.cur].name !== 'B' || st.lastIcp) throw new Error('last intercept ' + verdict);
+  }
+  { // intercepted back: the last Intercept returns to its owner
+    const { st, h, a } = setup('pow.I.9'); h.hand[0] = 'pow.I.8';
+    G.play(st, a, 'pow.I.9', 0); G.play(st, h, 'pow.I.8', 0);
+    if (a.hand.join() !== 'pow.I.9' || st.players[st.cur] !== h || st.lastIcp) throw new Error('counter intercept');
+  }
+  console.log('power-card wins OK');
 }
 
 { // ties share the better place
