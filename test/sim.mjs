@@ -60,9 +60,12 @@ for (let g = 0; g < 300; g++) {
     if (card(other, 'Y') && other.hand.length > 1) expectFail(() => G.play(st, other, card(other, 'Y'), now)); // not their turn
     if (interceptor && roll < 0.15) {
       G.play(st, interceptor, card(interceptor, 'I'), now);
-      if (st.players[st.cur].id !== interceptor.id || st.phase !== 'play') throw new Error('intercept failed');
+      const normal = interceptor.hand.some(c => G.cardCat(c) !== 'pow');
+      if (st.players[st.cur].id !== interceptor.id || st.phase !== (normal ? 'play' : 'answer')) throw new Error('intercept failed');
+      for (const c of interceptor.hand) if (G.cardCat(c) === 'pow') expectFail(() => G.play(st, interceptor, c, now));
+      if (!normal) G.judge(st, st.players.find(x => x.id === st.hostId), interceptor.id, 'right', now);
       stats.intercept++;
-    } else if (p.hand.length > 1 && (card(p, 'Y') || card(p, 'R')) && roll < 0.5) {
+    } else if (st.icp !== p.id && p.hand.length > 1 && (card(p, 'Y') || card(p, 'R')) && roll < 0.5) {
       const c = card(p, 'Y') || card(p, 'R'), n = G.cardKey(c) === 'Y' ? 2 : 3;
       const target = st.players[(st.cur + 1) % st.players.length], before = target.hand.length;
       G.play(st, p, c, now);
@@ -74,7 +77,7 @@ for (let g = 0; g < 300; g++) {
     }
     else if (roll < 0.05) { now = st.deadline + 1; G.tick(st, now); stats.timeout++; if (st.phase === 'judge') throw new Error('play-phase timeout should not wait for verdict'); }
     else if (roll < 0.08) { G.giveUp(st, p, now); stats.pass++; }
-    else if (roll < 0.10) { // host taps "No answer" before a card is played: draw 1, next player
+    else if (roll < 0.10 && st.icp !== p.id) { // host taps "No answer" before a card is played: draw 1, next player
       const hostP = st.players.find(x => x.id === st.hostId), n0 = p.hand.length, i0 = st.cur;
       expectFail(() => G.judge(st, hostP, p.id, 'right', now)); expectFail(() => G.judge(st, hostP, p.id, 'wrong', now));
       G.judge(st, hostP, p.id, 'none', now);
@@ -93,7 +96,9 @@ for (let g = 0; g < 300; g++) {
         G.play(st, thief2, card(thief2, 'I'), now);
         if ([...p.hand].sort().join() !== handBefore) throw new Error('card not returned on intercept');
         if (JSON.stringify(st.table) !== tableBefore) throw new Error('table not restored on intercept');
-        if (st.players[st.cur].id !== thief2.id || st.phase !== 'play') throw new Error('late intercept failed');
+        const normal = thief2.hand.some(c => G.cardCat(c) !== 'pow');
+        if (st.players[st.cur].id !== thief2.id || st.phase !== (normal ? 'play' : 'answer')) throw new Error('late intercept failed');
+        if (!normal) G.judge(st, st.players.find(x => x.id === st.hostId), thief2.id, 'right', now);
         stats.takeBack = (stats.takeBack || 0) + 1;
         check(st, 'take back'); continue;
       }
@@ -108,15 +113,15 @@ for (let g = 0; g < 300; g++) {
         now = st.deadline + 1; G.tick(st, now);
         if (st.phase !== 'judge') throw new Error('expected judge phase');
         if (G.tick(st, now + 999999)) throw new Error('judge phase timed out');
-        const before = p.hand.length, v = ['right', 'wrong', 'none'][Math.floor(Math.random() * 3)];
+        const icp = st.icp === p.id, before = p.hand.length, v = ['right', 'wrong', 'none'][Math.floor(Math.random() * 3)];
         G.judge(st, hostP, p.id, v, now);
-        if (st.phase !== 'over' && v !== 'right' && p.hand.length !== before + (v === 'wrong' ? 2 : 1)) throw new Error('verdict draw wrong');
+        if (st.phase !== 'over' && v !== 'right' && p.hand.length !== before + (icp ? 3 : v === 'wrong' ? 2 : 1)) throw new Error('verdict draw wrong');
         stats[v === 'right' ? 'correct' : v === 'wrong' ? 'wrong' : 'timeout']++;
       } else if (f && Math.random() < 0.8) { G.judge(st, hostP, p.id, 'right', now); stats.correct++; }
       else {
-        const before = p.hand.length;
+        const icp = st.icp === p.id, before = p.hand.length;
         G.judge(st, hostP, p.id, 'wrong', now); stats.wrong++;
-        if (st.phase !== 'over' && p.hand.length !== before + 2) throw new Error('wrong draw');
+        if (st.phase !== 'over' && p.hand.length !== before + (icp ? 3 : 2)) throw new Error('wrong draw');
       }
     }
     if (g % 10 === 0 && turns === 15 && st.players.length > 2) {
@@ -226,6 +231,28 @@ console.log('Spain/CB/ARG:', G.solutions({ ...ex, in: 'in.ES.1' }).map(p => p.na
     if (a.hand.join() !== 'pow.I.9' || st.players[st.cur] !== h || st.lastIcp) throw new Error('counter intercept');
   }
   console.log('power-card wins OK');
+}
+
+{ // after an Intercept: no power cards, a right answer carries on, any miss draws 3
+  for (const how of ['right', 'wrong', 'none', 'pass', 'timeout', 'bare-right', 'bare-wrong']) {
+    const { st, player: h } = G.newGame('ICPT1', 'H', 3);
+    const a = G.join(st, 'A'), b = G.join(st, 'B');
+    [h, a, b].forEach((p, i) => { G.sit(st, p, i); G.setReady(st, p, true); });
+    G.start(st, h, 0);
+    const bare = how.startsWith('bare');
+    st.cur = 0; a.hand = ['pow.I.9', 'pow.Y.9', ...(bare ? [] : a.hand.filter(c => G.cardCat(c) !== 'pow').slice(0, 2))];
+    G.play(st, a, 'pow.I.9', 0);
+    if (st.phase !== (bare ? 'answer' : 'play')) throw new Error('icp phase ' + how);
+    expectFail(() => G.play(st, a, 'pow.Y.9', 0));
+    let before;
+    if (how === 'pass') { before = a.hand.length; G.giveUp(st, a, 0); }
+    else if (how === 'timeout') { before = a.hand.length; G.tick(st, st.deadline + 1); }
+    else if (how === 'none') { before = a.hand.length; G.judge(st, h, a.id, 'none', 0); }
+    else { if (!bare) G.play(st, a, a.hand.find(c => G.cardCat(c) !== 'pow'), 0); before = a.hand.length; G.judge(st, h, a.id, how.replace('bare-', ''), 0); }
+    const drawn = how.endsWith('right') ? 0 : 3;
+    if (st.phase !== 'play' || st.players[st.cur] !== b || st.icp || a.hand.length !== before + drawn) throw new Error('icp ' + how);
+  }
+  console.log('intercept rules OK');
 }
 
 { // ties share the better place

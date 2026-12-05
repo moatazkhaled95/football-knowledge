@@ -157,7 +157,7 @@ try {
       didIntercept = true; await sleep(400); continue;
     }
     // yellow / red card
-    const ref = !didRef && cur.hand.length > 2 && (pow(cur, 'Y') || pow(cur, 'R'));
+    const ref = !didRef && st.icp !== cur.id && cur.hand.length > 2 && (pow(cur, 'Y') || pow(cur, 'R'));
     if (ref) {
       const target = st.players[(st.cur + 1) % st.players.length], before = target.hand.length, n = G.cardKey(ref) === 'Y' ? 2 : 3;
       const label = await tapPower(page, ref);
@@ -182,7 +182,7 @@ try {
       const s = G.solutions(t).filter(x => !st.used.includes(x.id));
       if (s.length) { pick = c; f = s[0]; break; }
     }
-    const spare = !f && cur.hand.length > 1 && (pow(cur, 'Y') || pow(cur, 'R'));
+    const spare = !f && st.icp !== cur.id && cur.hand.length > 1 && (pow(cur, 'Y') || pow(cur, 'R'));
     if (spare) { await tapPower(page, spare); console.log(`  ${cur.name} is stuck, plays ${G.cardName(spare)}`); turns++; await sleep(500); continue; }
     pick = pick || cur.hand.find(c => G.cardCat(c) !== 'pow');
     if (!pick) { await page.click('#giveUp'); console.log(`  ${cur.name} only has power cards, passes`); turns++; await sleep(400); continue; }

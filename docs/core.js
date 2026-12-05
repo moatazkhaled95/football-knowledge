@@ -20,7 +20,7 @@ export const POSITIONS = {
 };
 export const SPECIAL_POS = { K:'Captained a club or their national team', W:'In a World Cup-winning squad', E:'In a European Championship-winning squad', A:'In a Copa América-winning squad', L:'Won a top-flight national league title', C:'Won a main national cup (FA Cup, Copa del Rey, Coppa Italia, DFB-Pokal…)', RET:'Has retired from playing', O30:'Is 30 or older today' };
 export const POWERS = { Y:'Yellow Card', R:'Red Card', I:'Intercept' };
-export const POWER_TEXT = { Y:'The next player draws 2 cards. Ends your turn.', R:'The next player draws 3 cards. Ends your turn.', I:'Play during someone else’s turn to take over and play instead of them.' };
+export const POWER_TEXT = { Y:'The next player draws 2 cards. Ends your turn.', R:'The next player draws 3 cards. Ends your turn.', I:'Take over someone else’s turn. No power cards after it, and a miss draws 3.' };
 export const isSpecial = k => Object.prototype.hasOwnProperty.call(SPECIAL_POS, k);
 export const NATS = {
   BRA:'Brazilian', ARG:'Argentinian', FRA:'French', ENG:'English', ESP:'Spanish', GER:'German', POR:'Portuguese', NED:'Dutch',
@@ -1476,7 +1476,7 @@ export function start(st, p, now = Date.now()) {
   const standing = st.players.filter(x => x.seat == null);
   if (standing.length) fail(`${standing.map(x => x.name).join(', ')} still need${standing.length === 1 ? 's' : ''} to pick a seat.`);
   st.players.sort((a, b) => a.seat - b.seat); // turns go round the table in seat order
-  st.deck = buildDeck(); st.discard = []; st.used = []; st.history = []; st.table = null; st.winnerId = null; st.openTries = 0; st.power = null; st.result = null; st.lastIcp = null;
+  st.deck = buildDeck(); st.discard = []; st.used = []; st.history = []; st.table = null; st.winnerId = null; st.openTries = 0; st.power = null; st.result = null; st.icp = null;
   for (const x of st.players) { x.hand = []; draw(st, x, HAND_SIZE); }
   dealTable(st);
   // a random player starts by playing a card
@@ -1488,13 +1488,12 @@ export function start(st, p, now = Date.now()) {
 }
 
 function nextTurn(st, now, fromIndex = st.cur) {
-  st.lastPlay = null; st.lastIcp = null;
+  st.lastPlay = null; st.icp = null;
   st.cur = (fromIndex + 1) % st.players.length;
   st.phase = 'play'; st.deadline = now + st.settings.turnSecs * 1000;
 }
-// missing after a last-card Intercept always costs 3
-const missDraw = (st, p, normal) => (st.lastIcp === p.id ? 3 : normal);
 function penalty(st, p, n, kind, text, now, extra = {}) {
+  if (st.icp === p.id) n = 3; // any miss on a turn taken with Intercept costs 3
   const got = draw(st, p, n);
   log(st, { kind, pid: p.id, name: p.name, draw: got, table: { ...st.table }, ...extra });
   if (got < n) { endFewest(st); return; }
@@ -1538,15 +1537,11 @@ function playPower(st, p, cardId, now) {
   const k = cardKey(cardId), i = p.hand.indexOf(cardId);
   if (i < 0) fail('That card isn’t in your hand.');
   const cur = st.players[st.cur];
+  if (st.icp === p.id) fail('You used Intercept: no power cards for the rest of this turn.');
   if (k === 'I') {
     if (!['play', 'answer', 'judge'].includes(st.phase)) fail('You can only intercept during someone else’s turn.');
     if (cur.id === p.id) fail('You can’t intercept your own turn.');
     p.hand.splice(i, 1); st.discard.push(cardId); st.power = { card: cardId, pid: p.id };
-    // answering on a last-card Intercept and intercepted in turn: that Intercept goes back to their hand
-    if (st.lastIcp === cur.id) {
-      const j = st.discard.indexOf(st.lastIcpCard);
-      if (j >= 0) cur.hand.push(...st.discard.splice(j, 1));
-    }
     // they already played a card this turn: it goes back to their hand and the table is put back
     const lp = st.phase !== 'play' && st.lastPlay && st.lastPlay.pid === cur.id ? st.lastPlay : null;
     if (lp) {
@@ -1554,13 +1549,19 @@ function playPower(st, p, cardId, now) {
       st.table[lp.cat] = lp.replaced;
       const d = st.discard.lastIndexOf(lp.replaced); if (d >= 0) st.discard.splice(d, 1);
     }
-    st.lastPlay = null; st.lastIcp = null;
+    // intercepted while answering on a last-card Intercept: that Intercept goes back to their hand
+    if (st.icp === cur.id && !cur.hand.length) {
+      const j = st.discard.indexOf(st.icpCard);
+      if (j >= 0) cur.hand.push(...st.discard.splice(j, 1));
+    }
+    st.lastPlay = null;
     log(st, { kind: 'intercept', pid: p.id, name: p.name, target: cur.name, returned: lp ? lp.card : null, table: { ...st.table } });
     emit(st, { kind: 'intercept', pid: p.id, text: `${p.name} intercepted ${cur.name} and plays instead!${lp ? ` ${cur.name} takes back ${cardName(lp.card)}.` : ''}`, bad: true });
     st.cur = idx(st, p); st.phase = 'play'; st.deadline = now + st.settings.turnSecs * 1000;
-    if (!p.hand.length) { // Intercept was their last card: nothing to put down, they answer the table as it is
-      st.phase = 'answer'; st.lastIcp = p.id; st.lastIcpCard = cardId;
-      emit(st, { kind: 'intercept', pid: p.id, text: `${p.name} intercepted ${cur.name} with their last card! A right answer wins.`, bad: true });
+    st.icp = p.id; st.icpCard = cardId;
+    if (!p.hand.some(c => cardCat(c) !== 'pow')) { // no normal card to put down: they answer the table as it is
+      st.phase = 'answer';
+      emit(st, { kind: 'intercept', pid: p.id, text: `${p.name} intercepted ${cur.name} and answers the table as it is.${p.hand.length ? '' : ' A right answer wins!'}`, bad: true });
     }
     return;
   }
@@ -1613,12 +1614,12 @@ export function answer(st, p, name, now = Date.now()) {
     return { changed: true, kind: 'good', msg: `${f.name} is correct. You start: play a card.` };
   }
   if (st.used.includes(f.id)) {
-    penalty(st, p, missDraw(st, p, 2), 'repeat', `${f.name} was already used.`, now, { footballer: f.name });
+    penalty(st, p, 2, 'repeat', `${f.name} was already used.`, now, { footballer: f.name });
     return { changed: true, kind: 'bad', msg: `${f.name} was already used this game. Draw 2.` };
   }
   if (misses.length) {
     const why = `${f.name} ${misses.map(c => whyNot(st.table[c], f)).join(' and ')}.`;
-    penalty(st, p, missDraw(st, p, 2), 'wrong', why, now, { footballer: f.name });
+    penalty(st, p, 2, 'wrong', why, now, { footballer: f.name });
     return { changed: true, kind: 'bad', msg: `${why} Draw 2.` };
   }
   st.used.push(f.id);
@@ -1651,8 +1652,8 @@ export function judge(st, p, pid, verdict, now = Date.now()) {
   if (st.phase === 'play' && verdict === 'none' && st.players[st.cur].id === target.id) return penalty(st, target, 1, 'timeout', `No answer from ${target.name}.`, now);
   if (st.phase !== 'answer' && st.phase !== 'judge') fail(st.phase === 'play' ? `${st.players[st.cur].name} hasn’t played a card yet.` : 'There’s nothing to judge right now.');
   if (st.players[st.cur].id !== target.id) fail(`It’s ${st.players[st.cur].name}’s turn, not ${target.name}’s.`);
-  if (verdict === 'wrong') return penalty(st, target, missDraw(st, target, 2), 'wrong', `Wrong answer from ${target.name}.`, now);
-  if (verdict === 'none') return penalty(st, target, missDraw(st, target, 1), 'timeout', `No answer from ${target.name}.`, now);
+  if (verdict === 'wrong') return penalty(st, target, 2, 'wrong', `Wrong answer from ${target.name}.`, now);
+  if (verdict === 'none') return penalty(st, target, 1, 'timeout', `No answer from ${target.name}.`, now);
   if (verdict !== 'right') fail('Unknown verdict.');
   log(st, { kind: 'correct', pid: target.id, name: target.name, table: { ...st.table } });
   if (target.hand.length === 0) {
@@ -1750,7 +1751,7 @@ export function viewFor(st, pid, now = Date.now()) {
     code: st.code, phase: st.phase, hostId: st.hostId, settings: st.settings, you: pid,
     players: st.players.map((p, i) => ({ id: p.id, name: p.name, count: p.hand.length, ready: p.ready, online: p.online, seat: p.seat ?? (st.phase === 'lobby' ? null : i) })),
     cur: st.players[st.cur] ? st.players[st.cur].id : null,
-    table: st.table, power: st.power || null, lastIcp: st.lastIcp || null, deckCount: st.deck.length, usedCount: st.used.length,
+    table: st.table, power: st.power || null, icp: st.icp || null, deckCount: st.deck.length, usedCount: st.used.length,
     history: st.history.slice(0, 40), event: st.event, winnerId: st.winnerId,
     remainingMs: st.deadline ? Math.max(0, st.deadline - now) : null,
     totalMs: st.phase === 'opening' ? OPENING_MS : st.settings.turnSecs * 1000,
