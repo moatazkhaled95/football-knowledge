@@ -61,6 +61,9 @@ try {
   }
   await waitText(b, '#lobbyRing', "t.includes('Hosty') && t.includes('Anna') && t.includes('Ben')");
   step('everyone sat down; Ben sees all three names round the table');
+  await a.$eval('[data-kit="4"]', el => el.click());
+  await host.waitForFunction(() => document.querySelector('#lobbyRing').innerHTML.includes('#1f9d55'), { timeout: 15000 });
+  step('Anna picked a green shirt; the host sees it');
   await host.screenshot({ path: 'shot-host-lobby.png' });
   await a.waitForFunction(() => !document.querySelector('#readyBtn').disabled, { timeout: 15000 });
   await a.click('#readyBtn'); await b.click('#readyBtn');
@@ -106,6 +109,9 @@ try {
   await a.click('#info button[value=close]');
   step('power-card ⓘ opens the explanation');
   await host.screenshot({ path: 'shot-host-kickoff.png' });
+  await b.click('[data-react="🔥"]');
+  for (const pg of [host, a, b]) await pg.waitForSelector('.reaction', { timeout: 5000 });
+  step('Ben’s 🔥 floated up on all three screens');
   for (const [w, h] of [[1920, 1080], [1366, 768], [1024, 700], [820, 1180]]) {
     await host.setViewport({ width: w, height: h }); await sleep(400);
     const ring = await host.$eval('.game-ring', e => { const r = e.getBoundingClientRect(); return [Math.round(r.width), Math.round(r.height)]; });
@@ -164,7 +170,9 @@ try {
     if (ref) {
       const target = st.players[(st.cur + 1) % st.players.length], before = target.hand.length, n = G.cardKey(ref) === 'Y' ? 2 : 3;
       const label = await tapPower(page, ref);
-      await sleep(600);
+      await a.waitForSelector('.moment .slam', { timeout: 5000 });
+      await sleep(700);
+      await host.screenshot({ path: 'shot-host-slam.png' });
       const after = (await hostState()).players.find(p => p.id === target.id).hand.length;
       if (after !== before + n) throw new Error(`power card: ${target.name} ${before} -> ${after}`);
       step(`${cur.name} pressed “${label}”: ${target.name} drew ${n}`);
@@ -221,6 +229,9 @@ try {
     const late = !didLate && st.players.find(x => x.id !== cur.id && x.hand.length > 1 && pow(x, 'I'));
     if (late) {
       const label = await tapPower(pages[late.name], pow(late, 'I'));
+      await host.waitForSelector('.moment .stolen', { timeout: 5000 });
+      await sleep(700);
+      await host.screenshot({ path: 'shot-host-stolen.png' });
       await waitText(pages[late.name], '#banner', "t.startsWith('Your turn')");
       await page.waitForSelector(`#hand [data-card="${pick}"]`, { timeout: 15000 });
       const s2 = await hostState();

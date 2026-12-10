@@ -394,3 +394,62 @@ dialog::backdrop{background:rgba(5,15,10,.7)}
 /* make the pass button easy to spot */
 #giveUp{background:var(--yellow);border-color:var(--yellow);color:var(--ink);font-size:17px;padding:10px 18px}
 #giveUp:hover{filter:brightness(1.08)}
+
+/* ---------- stadium table ---------- */
+.game-ring{isolation:isolate}
+/* the crowd and floodlights stop where the hand begins */
+.game-ring::before{content:"";position:absolute;inset:0 0 var(--trim,0px) 0;z-index:-1;pointer-events:none;background:
+  radial-gradient(ellipse 30% 45% at 0% 0%,rgba(255,250,220,.22),transparent 70%),
+  radial-gradient(ellipse 30% 45% at 100% 0%,rgba(255,250,220,.22),transparent 70%),
+  radial-gradient(circle,rgba(244,196,48,.30) 1.6px,transparent 2.4px) 0 0/17px 15px,
+  radial-gradient(circle,rgba(255,255,255,.22) 1.6px,transparent 2.4px) 8px 7px/19px 17px,
+  radial-gradient(circle,rgba(226,85,61,.28) 1.6px,transparent 2.4px) 4px 11px/23px 19px,
+  #0d2218;border-radius:28px}
+.game-ring .felt{background:
+  radial-gradient(circle at 50% 50%,transparent 0 17cqh,rgba(255,255,255,.28) 17cqh calc(17cqh + 2px),transparent calc(17cqh + 3px)),
+  linear-gradient(90deg,transparent calc(50% - 1px),rgba(255,255,255,.28) calc(50% - 1px) calc(50% + 1px),transparent calc(50% + 1px)),
+  repeating-linear-gradient(90deg,#2a7a4c 0 8.33%,#247044 8.33% 16.66%);
+  border-color:#e8f3ec;border-width:3px;box-shadow:0 0 0 6px #1d5c38,0 0 40px 8px rgba(255,250,220,.12),inset 0 0 50px rgba(0,0,0,.35)}
+.game-ring .felt::before,.game-ring .felt::after{content:"";position:absolute;top:25%;bottom:25%;width:9%;border:2px solid rgba(255,255,255,.28);pointer-events:none}
+.game-ring .felt::before{left:0;border-left:0}
+.game-ring .felt::after{right:0;border-right:0}
+.game-ring .slots,.game-ring .pile-n{position:relative;z-index:1}
+
+/* ---------- shirts ---------- */
+.jersey{width:40px;height:36px;flex:none;filter:drop-shadow(0 2px 3px rgba(0,0,0,.5))}
+.game-ring .seat.player .jersey{position:absolute;top:-16px;left:-12px}
+.kit-row{display:flex;align-items:center;gap:14px;flex-wrap:wrap}
+#kitPreview .jersey{width:62px;height:56px}
+.kit-colors{display:flex;gap:7px;flex-wrap:wrap;max-width:170px}
+.kit-colors button{width:34px;height:34px;border-radius:50%;border:2px solid rgba(255,255,255,.5);padding:0}
+.kit-colors button[aria-pressed="true"]{border-color:#fff;box-shadow:0 0 0 3px var(--yellow)}
+.kit-number{display:flex;flex-direction:column;gap:4px}
+.kit-number input{width:76px}
+@media (max-width:720px){ .game-ring .seat.player .jersey{width:30px;height:27px;top:-14px;left:-7px} }
+
+/* ---------- gold trophy cards ---------- */
+.card.gold{position:relative;overflow:hidden;background:linear-gradient(150deg,#fff3bd 0%,#e9bd45 45%,#fbe58f 70%,#c99a24 100%);box-shadow:0 0 0 2px #8a6200,0 0 16px rgba(244,196,48,.55)}
+.card.gold .card-top{background:#5c4300;color:#ffe9a3}
+.card.gold .glyph{color:#5c4300}
+.card.gold::after{content:"";position:absolute;inset:0;background:linear-gradient(115deg,transparent 38%,rgba(255,255,255,.75) 50%,transparent 62%);transform:translateX(-120%);animation:shine 3s ease-in-out infinite;pointer-events:none}
+@keyframes shine{55%,100%{transform:translateX(120%)}}
+
+/* ---------- reactions, streaks, awards ---------- */
+.reacts{display:flex;gap:6px;margin-right:auto}
+.reacts button{width:42px;height:38px;border-radius:10px;border:1px solid var(--line-strong);background:rgba(0,0,0,.25);font-size:21px;line-height:1;padding:0}
+.reacts button:active{transform:scale(1.2)}
+.reaction{position:fixed;z-index:65;font-size:46px;pointer-events:none;transform:translate(-50%,-50%);animation:floatup 2.1s ease-out forwards}
+@keyframes floatup{15%{transform:translate(-50%,-90%) scale(1.35)}100%{transform:translate(-50%,-320%) scale(1);opacity:0}}
+.streak{font-size:18px;line-height:1;flex:none}
+.awards li{align-items:center;gap:10px}
+
+/* ---------- referee card + stolen turn ---------- */
+.moment{position:fixed;inset:0;z-index:55;pointer-events:none;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:22px;overflow:hidden;background:rgba(5,15,10,.55);animation:momentfade 2.2s ease forwards}
+.moment p{font-size:22px;font-weight:700;text-align:center;padding:0 20px;color:#fff;text-shadow:0 2px 8px #000}
+.slam{width:min(190px,44vw);aspect-ratio:3/4;border-radius:16px;border:5px solid #fff;box-shadow:0 30px 60px rgba(0,0,0,.7);transform:rotate(-8deg);animation:slam .55s cubic-bezier(.5,0,.3,1.5) both}
+.moment.yellow .slam{background:#f4c430}
+.moment.red .slam{background:#d62f2f}
+@keyframes slam{from{transform:scale(4.5) rotate(25deg);opacity:0}to{transform:rotate(-8deg);opacity:1}}
+.stolen{font-family:var(--display);font-size:clamp(64px,17vw,190px);color:var(--yellow);-webkit-text-stroke:3px var(--ink);text-shadow:8px 8px 0 var(--ink);transform:skewX(-10deg);animation:swoosh 2.2s cubic-bezier(.2,.8,.2,1) both}
+@keyframes swoosh{0%{transform:translateX(-120vw) skewX(-35deg)}20%,78%{transform:translateX(0) skewX(-10deg)}100%{transform:translateX(120vw) skewX(-35deg)}}
+@keyframes momentfade{0%{opacity:0}8%,82%{opacity:1}100%{opacity:0}}

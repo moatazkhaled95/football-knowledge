@@ -1,7 +1,7 @@
 // Football Knowledge — UI + peer-to-peer networking.
 // The room creator's browser is the "host": it holds the full game state and runs the rules (core.js).
 // Everyone else connects to it over WebRTC (PeerJS) and only ever receives their own view.
-import * as G from './core.js?v=11';
+import * as G from './core.js?v=12';
 
 const PREFIX = 'fk-knowledge-v1-';
 const $ = s => document.querySelector(s);
@@ -65,7 +65,8 @@ function art(id) {
 function cardHTML(id, size = 'sm') {
   const c = G.cardCat(id), k = G.cardKey(id);
   const special = c === 'pos' && G.isSpecial(k);
-  return `<div class="card ${size} c-${c}${special ? ' special' : ''}" title="${esc(G.CATS[c].label + ': ' + G.cardName(id))}">
+  const gold = c === 'pos' && ['W', 'E', 'A', 'L', 'C'].includes(k); // trophy cards
+  return `<div class="card ${size} c-${c}${special ? ' special' : ''}${gold ? ' gold' : ''}" title="${esc(G.CATS[c].label + ': ' + G.cardName(id))}">
     <div class="card-top">${esc(G.CATS[c].label)}</div>
     <div class="card-art">${art(id)}</div>
     <div class="card-name">${esc(G.cardName(id))}</div></div>`;
@@ -158,6 +159,16 @@ function applyAct(p, msg) {
   switch (msg.a) {
     case 'ready': G.setReady(st, p, !!msg.v); break;
     case 'sit': G.sit(st, p, msg.seat); break;
+    case 'kit': G.setKit(st, p, msg.c, msg.n); break;
+    case 'react': {
+      // just passed on to everyone; the game state doesn't change
+      const e = String(msg.e);
+      if (!REACTIONS.includes(e) || now - (reactedAt.get(p.id) || 0) < 800) return res;
+      reactedAt.set(p.id, now);
+      for (const { conn, pid } of conns.values()) if (pid) safeSend(conn, { t: 'react', pid: p.id, e });
+      floatReaction(p.id, e);
+      return res;
+    }
     case 'vote': {
       // a vote only counts for the player it was cast on, not whoever has the turn by the time it arrives
       if (st.players[st.cur]?.id !== msg.pid) throw new G.GameError('That turn is already over.');
@@ -247,6 +258,7 @@ function onHostMsg(m) {
   if (!m || typeof m !== 'object') return;
   if (m.t === 'welcome') { myPid = m.pid; myToken = m.token; store.set(guestKey(code), { token: m.token }); return; }
   if (m.t === 'state') { applyView(m.view); return; }
+  if (m.t === 'react') { if (REACTIONS.includes(m.e)) floatReaction(m.pid, m.e); return; }
   if (m.t === 'result') {
     const p = pending.get(m.rid);
     if (p) { pending.delete(m.rid); p(m); }
@@ -292,6 +304,7 @@ function applyView(v) {
   if (v.phase === 'lobby') renderLobby(); else renderGame();
   if (v.event && v.event.seq !== lastSeq) {
     const first = lastSeq === 0; lastSeq = v.event.seq;
+    if (!first) bigMoment(v.event);
     const mineAlready = v.event.pid === myPid && ['intercept', 'yellow', 'red', 'pass', 'pause', 'undoAsk'].includes(v.event.kind);
     if (!first && v.event.kind !== 'played' && !mineAlready) toast(v.event.text, v.event.bad ? 'bad' : v.event.kind === 'correct' || v.event.kind === 'win' ? 'good' : '');
   }
@@ -329,12 +342,17 @@ function renderLobby() {
     const p = bySeat.get(s);
     if (!p) { ring += `<button type="button" class="seat empty" data-sit="${s}" style="${seatPos(s, total)}">${me && me.seat != null ? 'Move here' : 'Sit here'}</button>`; continue; }
     ring += `<div class="seat${p.id === myPid ? ' me' : ''}${p.online ? '' : ' offline'}" style="${seatPos(s, total)}">
-      <span class="nm">${esc(p.name)}</span>
+      ${jersey(p.kit)}<span class="nm">${esc(p.name)}</span>
       <span class="sub">${p.id === view.hostId ? '<span class="pill host">Host</span>' : p.ready ? '<span class="pill ok">Ready</span>' : '<span class="pill">Not ready</span>'}${p.online ? '' : ' <span class="pill off">Offline</span>'}</span>
       ${isHost && p.id !== myPid ? `<button class="x" type="button" data-kick="${esc(p.id)}">Remove</button>` : ''}
     </div>`;
   }
   $('#lobbyRing').innerHTML = ring;
+  if (me) {
+    $('#kitColors').innerHTML = G.KITS.map((c, i) => `<button type="button" data-kit="${i}" style="background:${c}" aria-label="Shirt colour ${i + 1}" aria-pressed="${me.kit?.c === i}"></button>`).join('');
+    if (document.activeElement !== $('#kitNumber')) $('#kitNumber').value = me.kit?.n ?? 10;
+    $('#kitPreview').innerHTML = jersey(me.kit);
+  }
   const standing = view.players.filter(p => p.seat == null);
   $('#standing').innerHTML = standing.length ? 'Not seated yet: ' + standing.map(p => `<b>${esc(p.name)}</b>${p.id === myPid ? ' (you)' : ''}${isHost && p.id !== myPid ? ` <button class="x" type="button" data-kick="${esc(p.id)}">Remove</button>` : ''}`).join(', ') : '';
   const notReady = view.players.filter(p => !p.ready && p.id !== view.hostId);
@@ -386,8 +404,9 @@ function seatsHTML(v) {
       : voted ? `voted ${voted === 'right' ? '✓' : '✗'}`
       : [p.id === v.hostId ? 'host' : '', p.online ? '' : 'offline'].filter(Boolean).join(' · ');
     const kick = isHost && p.id !== myPid ? `<button type="button" class="kick" data-kick="${esc(p.id)}" aria-label="Remove ${n}" title="Remove ${n}">×</button>` : '';
-    html += `<div class="seat player judging${turn ? ' turn' : ''}${p.online ? '' : ' offline'}${p.id === myPid ? ' me' : ''}" style="${seatPos(p.seat, total).replace(/left:([^;]+);/, 'left:clamp(calc(var(--sw) / 2 - 10px),$1,calc(100% - var(--sw) / 2 + 10px));')}">
-      <div class="chip"><span class="mini" title="${p.count} card${p.count === 1 ? '' : 's'}">${p.count}</span><span class="nm">${n}</span></div>
+    const fire = p.streak >= 3 ? `<span class="streak" title="${p.streak} right answers in a row">🔥</span>` : '';
+    html += `<div data-seat-of="${esc(p.id)}" class="seat player judging${turn ? ' turn' : ''}${p.online ? '' : ' offline'}${p.id === myPid ? ' me' : ''}" style="${seatPos(p.seat, total).replace(/left:([^;]+);/, 'left:clamp(calc(var(--sw) / 2 - 10px),$1,calc(100% - var(--sw) / 2 + 10px));')}">
+      <div class="chip"><span class="mini" title="${p.count} card${p.count === 1 ? '' : 's'}">${p.count}</span><span class="nm">${n}</span>${fire}</div>${jersey(p.kit)}
       <span class="sub">${esc(sub) || '&nbsp;'}</span>${judge}${kick}
     </div>`;
   }
@@ -504,6 +523,9 @@ function renderGame() {
     $('#overCard').classList.toggle('final-mode', fin);
     $('#trophy').hidden = !fin;
     $('#overListH').hidden = $('#overList').hidden = fin;
+    const awards = fin ? [] : v.awards || [];
+    $('#overAwardsH').hidden = $('#overAwards').hidden = !awards.length;
+    $('#overAwards').innerHTML = awards.map(a => `<li><span>${a.icon} ${esc(a.title)}: <b>${esc(a.names.join(' & '))}</b></span><span>${esc(a.detail)}</span></li>`).join('');
     $('#overBoardH').textContent = fin ? `Final leaderboard · ${gamesLabel(v.gamesPlayed)}` : `Leaderboard · ${gamesLabel(v.gamesPlayed)}`;
     $('#overBoard').innerHTML = boardHTML(v.board);
     if (fin) {
@@ -531,7 +553,9 @@ function trimRing() {
   const ring = $('.game-ring');
   ring.style.marginBottom = '0px';
   const lowest = Math.max(...[...ring.querySelectorAll('.felt, .seat')].map(e => e.getBoundingClientRect().bottom));
-  ring.style.marginBottom = `-${Math.max(0, Math.floor(ring.getBoundingClientRect().bottom - lowest - 4))}px`;
+  const trim = Math.max(0, Math.floor(ring.getBoundingClientRect().bottom - lowest - 4));
+  ring.style.marginBottom = `-${trim}px`;
+  ring.style.setProperty('--trim', `${trim}px`);
 }
 
 // the "can we undo?" box: everyone sees it until a majority has decided
@@ -547,6 +571,36 @@ function renderUndoAsk(v) {
   $('#undoNo').textContent = asker ? 'Cancel' : 'No';
   $('#undoYes').setAttribute('aria-pressed', mine === true);
   $('#undoNo').setAttribute('aria-pressed', !asker && mine === false);
+}
+
+/* ---------------- big moments, reactions, shirts ---------------- */
+const REACTIONS = ['😂', '🔥', '🤔'];
+const reactedAt = new Map(); // host only
+// a referee's card slams onto the screen, or a stolen turn swooshes across it
+function bigMoment(ev) {
+  if (!['yellow', 'red', 'intercept'].includes(ev.kind)) return;
+  document.querySelector('.moment')?.remove();
+  const box = document.createElement('div');
+  box.className = 'moment ' + ev.kind; box.setAttribute('aria-hidden', 'true');
+  box.innerHTML = (ev.kind === 'intercept' ? '<div class="stolen">STOLEN!</div>' : '<div class="slam"></div>') + `<p>${esc(ev.text)}</p>`;
+  document.body.appendChild(box);
+  setTimeout(() => box.remove(), 2200);
+}
+function floatReaction(pid, emoji) {
+  const seat = document.querySelector(`.game-ring .seat[data-seat-of="${CSS.escape(pid)}"]`);
+  if (!seat) return;
+  const r = seat.getBoundingClientRect();
+  const el = document.createElement('div');
+  el.className = 'reaction'; el.textContent = emoji; el.setAttribute('aria-hidden', 'true');
+  el.style.left = `${r.left + r.width / 2 + Math.random() * 40 - 20}px`;
+  el.style.top = `${r.top}px`;
+  document.body.appendChild(el);
+  setTimeout(() => el.remove(), 2200);
+}
+function jersey(kit) {
+  const c = G.KITS[kit?.c] || G.KITS[0], n = Number(kit?.n) || 10;
+  const ink = ['#f4c430', '#f5f5f0'].includes(c) ? '#13261c' : '#fff';
+  return `<svg class="jersey" viewBox="0 0 40 36" aria-hidden="true"><path d="M13 2 L4 7 L1 16 L8 18 L9 14 L9 34 L31 34 L31 14 L32 18 L39 16 L36 7 L27 2 C25 7 15 7 13 2 Z" fill="${c}" stroke="#fff" stroke-width="1.6" stroke-linejoin="round"/><text x="20" y="26" text-anchor="middle" font-size="15" font-weight="800" fill="${ink}">${n}</text></svg>`;
 }
 
 /* ---------------- points & celebration ---------------- */
@@ -611,6 +665,8 @@ document.addEventListener('click', async e => {
   if (t.matches('[data-open-rules]')) { $('#rules').showModal(); return; }
   if (t.dataset.info) { openInfo(t.dataset.info); return; }
   if (t.dataset.sit) { doAct('sit', { seat: +t.dataset.sit }); return; }
+  if (t.dataset.react) { act('react', { e: t.dataset.react }); return; }
+  if (t.dataset.kit) { const me = view.players.find(p => p.id === myPid); doAct('kit', { c: +t.dataset.kit, n: me.kit?.n ?? 10 }); return; }
   if (t.dataset.vote) { doAct('vote', { pid: t.dataset.pid, v: t.dataset.vote }); return; }
   if (t.id === 'pauseBtn') { doAct('pause', { v: !view.paused }); return; }
   if (t.id === 'undoBtn') { doAct('undo'); return; }
@@ -704,6 +760,12 @@ $('#joinForm').addEventListener('submit', e => {
   store.set('fk_name', name);
   $('#joinError').textContent = '';
   becomeGuest(c, null, name);
+});
+$('#kitNumber').addEventListener('change', e => {
+  const me = view.players.find(p => p.id === myPid);
+  const n = Math.min(99, Math.max(1, Math.round(+e.target.value) || me.kit?.n || 10));
+  e.target.value = n;
+  doAct('kit', { c: me.kit?.c ?? 0, n });
 });
 $('#joinCode').addEventListener('input', e => { e.target.value = e.target.value.toUpperCase(); });
 

@@ -1400,9 +1400,17 @@ export function newGame(code, hostName, seats = 4) {
 function addPlayer(st, name) {
   let nm = cleanName(name), n = 2;
   while (st.players.some(p => p.name.toLowerCase() === nm.toLowerCase())) nm = cleanName(name).slice(0, 13) + ' ' + n++;
-  const p = { id: rid(8), token: rid(24), name: nm, hand: [], ready: false, online: true, seat: null };
+  const i = st.players.length;
+  const p = { id: rid(8), token: rid(24), name: nm, hand: [], ready: false, online: true, seat: null, kit: { c: i % KITS.length, n: [10, 7, 9, 11, 8, 4, 5, 1][i % 8] } };
   st.players.push(p);
   return p;
+}
+export const KITS = ['#d62f2f', '#2d64a8', '#f4c430', '#f5f5f0', '#1f9d55', '#7b3fb5', '#f07c1f', '#151515'];
+export function setKit(st, p, c, n) {
+  if (st.phase !== 'lobby') fail('Shirts are fixed once the game starts.');
+  c = +c; n = Math.round(+n);
+  if (!KITS[c] || !(n >= 1 && n <= 99)) fail('Pick a colour and a number from 1 to 99.');
+  p.kit = { c, n };
 }
 export function join(st, name) {
   if (st.phase !== 'lobby') fail('This game has already started. Ask the host to start a new round.');
@@ -1476,7 +1484,7 @@ export function start(st, p, now = Date.now()) {
   const standing = st.players.filter(x => x.seat == null);
   if (standing.length) fail(`${standing.map(x => x.name).join(', ')} still need${standing.length === 1 ? 's' : ''} to pick a seat.`);
   st.players.sort((a, b) => a.seat - b.seat); // turns go round the table in seat order
-  st.deck = buildDeck(); st.discard = []; st.used = []; st.history = []; st.table = null; st.winnerId = null; st.openTries = 0; st.power = null; st.result = null; st.icp = null; st.votes = {}; st.paused = null; st.undo = []; st.undoAsk = null;
+  st.deck = buildDeck(); st.discard = []; st.used = []; st.history = []; st.table = null; st.winnerId = null; st.openTries = 0; st.power = null; st.result = null; st.icp = null; st.votes = {}; st.paused = null; st.undo = []; st.undoAsk = null; st.stats = {}; st.awards = [];
   for (const x of st.players) { x.hand = []; draw(st, x, HAND_SIZE); }
   dealTable(st);
   // a random player starts by playing a card
@@ -1492,7 +1500,22 @@ function nextTurn(st, now, fromIndex = st.cur) {
   st.cur = (fromIndex + 1) % st.players.length;
   st.phase = 'play'; st.deadline = now + st.settings.turnSecs * 1000;
 }
+// per game: right and wrong answers, intercepts, and the current run of right answers
+function statsFor(st, pid) {
+  st.stats = st.stats || {};
+  return (st.stats[pid] = st.stats[pid] || { right: 0, wrong: 0, steals: 0, streak: 0 });
+}
+const AWARDS = [['right', '⚽', 'Top Scorer', 'right answer'], ['steals', '🥷', 'Most Intercepts', 'intercept'], ['wrong', '🤥', 'Biggest Bluffer', 'wrong answer']];
+function awardsFor(st) {
+  return AWARDS.flatMap(([key, icon, title, unit]) => {
+    const best = Math.max(0, ...st.players.map(p => st.stats?.[p.id]?.[key] || 0));
+    if (!best) return [];
+    return [{ icon, title, names: st.players.filter(p => st.stats?.[p.id]?.[key] === best).map(p => p.name), detail: `${best} ${unit}${best === 1 ? '' : 's'}` }];
+  });
+}
 function penalty(st, p, n, kind, text, now, extra = {}) {
+  const s = statsFor(st, p.id); s.streak = 0;
+  if (kind === 'wrong' || kind === 'repeat') s.wrong++;
   if (st.icp === p.id) n = 3; // any miss on a turn taken with Intercept costs 3
   const got = draw(st, p, n);
   log(st, { kind, pid: p.id, name: p.name, draw: got, table: { ...st.table }, ...extra });
@@ -1513,6 +1536,7 @@ function finish(st, winnerId) {
   }
   rows.sort((a, b) => a.place - b.place || a.name.localeCompare(b.name));
   st.result = rows;
+  st.awards = awardsFor(st);
   st.scores = st.scores || {};
   for (const r of rows) {
     const sc = st.scores[r.pid] = st.scores[r.pid] || { name: r.name, points: 0, wins: 0, games: 0 };
@@ -1556,6 +1580,7 @@ function playPower(st, p, cardId, now) {
       if (j >= 0) cur.hand.push(...st.discard.splice(j, 1));
     }
     st.lastPlay = null; st.votes = {};
+    statsFor(st, p.id).steals++;
     log(st, { kind: 'intercept', pid: p.id, name: p.name, target: cur.name, returned: lp ? lp.card : null, table: { ...st.table } });
     emit(st, { kind: 'intercept', pid: p.id, text: `${p.name} intercepted ${cur.name} and plays instead!${lp ? ` ${cur.name} takes back ${cardName(lp.card)}.` : ''}`, bad: true });
     st.cur = idx(st, p); st.phase = 'play'; st.deadline = now + st.settings.turnSecs * 1000;
@@ -1660,6 +1685,7 @@ function countVotes(st, now) {
   if (wrong * 2 > voters.length) { penalty(st, target, 2, 'wrong', `Wrong answer from ${target.name}.`, now); remember(st, before); return; }
   if (right * 2 > voters.length) {
     log(st, { kind: 'correct', pid: target.id, name: target.name, table: { ...st.table } });
+    const s = statsFor(st, target.id); s.right++; s.streak++;
     if (target.hand.length === 0) {
       finish(st, target.id);
       emit(st, { kind: 'win', pid: target.id, text: `${target.name} got it right with their last card and wins!` });
@@ -1680,7 +1706,7 @@ function countVotes(st, now) {
 const UNDO_STEPS = 5;
 // everything a move can change
 const snapshot = st => JSON.stringify({ phase: st.phase, cur: st.cur, deck: st.deck, discard: st.discard, table: st.table, used: st.used, history: st.history,
-  lastPlay: st.lastPlay ?? null, icp: st.icp ?? null, icpCard: st.icpCard ?? null, power: st.power ?? null, hands: Object.fromEntries(st.players.map(p => [p.id, p.hand])) });
+  lastPlay: st.lastPlay ?? null, icp: st.icp ?? null, icpCard: st.icpCard ?? null, power: st.power ?? null, stats: st.stats ?? {}, hands: Object.fromEntries(st.players.map(p => [p.id, p.hand])) });
 // keep how things were before a move. A finished game can't be undone.
 function remember(st, before) {
   if (st.phase === 'over') return;
@@ -1845,7 +1871,7 @@ export function viewFor(st, pid, now = Date.now()) {
   const me = st.players.find(p => p.id === pid);
   return {
     code: st.code, phase: st.phase, hostId: st.hostId, settings: st.settings, you: pid,
-    players: st.players.map((p, i) => ({ id: p.id, name: p.name, count: p.hand.length, ready: p.ready, online: p.online, seat: p.seat ?? (st.phase === 'lobby' ? null : i) })),
+    players: st.players.map((p, i) => ({ id: p.id, name: p.name, count: p.hand.length, ready: p.ready, online: p.online, kit: p.kit, streak: st.stats?.[p.id]?.streak || 0, seat: p.seat ?? (st.phase === 'lobby' ? null : i) })),
     cur: st.players[st.cur] ? st.players[st.cur].id : null,
     table: st.table, power: st.power || null, icp: st.icp || null, deckCount: st.deck.length, usedCount: st.used.length,
     history: st.history.slice(0, 40), event: st.event, winnerId: st.winnerId,
@@ -1854,6 +1880,6 @@ export function viewFor(st, pid, now = Date.now()) {
     remainingMs: st.paused ? st.paused.ms : st.deadline ? Math.max(0, st.deadline - now) : null,
     totalMs: st.phase === 'opening' ? OPENING_MS : st.settings.turnSecs * 1000,
     hand: me ? me.hand : [],
-    result: st.result || null, board: leaderboard(st), gamesPlayed: st.gamesPlayed || 0,
+    awards: st.awards || [], result: st.result || null, board: leaderboard(st), gamesPlayed: st.gamesPlayed || 0,
   };
 }

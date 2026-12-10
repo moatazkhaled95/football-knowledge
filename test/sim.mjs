@@ -349,3 +349,30 @@ console.log('Spain/CB/ARG:', G.solutions({ ...ex, in: 'in.ES.1' }).map(p => p.na
     if (t.st.undoAsk || t.st.paused || t.st.undo.length) throw new Error('leave during undo'); }
   console.log('undo OK');
 }
+
+{ // streaks, awards and shirts
+  const { st, player: h } = G.newGame('FUN01', 'H', 2);
+  const a = G.join(st, 'A');
+  [h, a].forEach((p, i) => { G.sit(st, p, i); G.setReady(st, p, true); });
+  G.setKit(st, a, 4, 23);
+  expectFail(() => G.setKit(st, a, 99, 5)); expectFail(() => G.setKit(st, a, 1, 100));
+  G.start(st, h, 0); st.cur = 0;
+  expectFail(() => G.setKit(st, a, 1, 5));
+  const turn = (v) => {
+    const p = st.players[st.cur], o = st.players.find(x => x !== p);
+    if (!p.hand.some(c => G.cardCat(c) !== 'pow')) p.hand.push('nat.ARG.9');
+    G.play(st, p, p.hand.find(c => G.cardCat(c) !== 'pow'), 0); G.vote(st, o, v, 0);
+  };
+  for (let i = 0; i < 3; i++) { turn('right'); turn('wrong'); }
+  const view = () => G.viewFor(st, h.id, 0).players;
+  if (view()[0].streak !== 3 || view()[1].streak !== 0 || view()[1].kit.n !== 23) throw new Error('streak');
+  turn('wrong');
+  if (view()[0].streak !== 0) throw new Error('streak not reset');
+  G.askUndo(st, h, 0); G.voteUndo(st, a, true, 0);
+  if (view()[0].streak !== 3) throw new Error('undo should restore the streak');
+  st.players[st.cur].hand = []; // the card is already down: it was their last one
+  G.vote(st, st.players.find(x => x !== st.players[st.cur]), 'right', 0);
+  const names = Object.fromEntries(st.awards.map(x => [x.title, x.names.join()]));
+  if (st.phase !== 'over' || names['Top Scorer'] !== 'H' || names['Biggest Bluffer'] !== 'A' || names['Most Intercepts']) throw new Error('awards ' + JSON.stringify(names));
+  console.log('streaks, awards, shirts OK');
+}

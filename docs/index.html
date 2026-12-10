@@ -10,7 +10,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Anton&family=Barlow:wght@400;500;600;700&family=Barlow+Condensed:wght@500;600;700&display=swap">
-<link rel="stylesheet" href="style.css?v=11">
+<link rel="stylesheet" href="style.css?v=12">
 <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
 </head>
 <body>
@@ -69,6 +69,12 @@
       <p class="hint" id="lobbyHint"></p>
     </section>
     <section class="panel">
+      <h2>Your shirt</h2>
+      <div class="kit-row">
+        <div id="kitPreview"></div>
+        <div class="kit-colors" id="kitColors"></div>
+        <label class="kit-number"><span class="label">Number</span><input id="kitNumber" type="number" min="1" max="99" inputmode="numeric"></label>
+      </div>
       <h2>Settings</h2>
       <div class="field">
         <span class="label">Players at the table</span>
@@ -112,6 +118,7 @@
       <section class="hand-area">
         <div class="hand-head">
           <h2>Your hand <span class="muted" id="handCount"></span></h2>
+          <div class="reacts" aria-label="Send a reaction"><button type="button" data-react="😂" aria-label="Laugh">😂</button><button type="button" data-react="🔥" aria-label="Fire">🔥</button><button type="button" data-react="🤔" aria-label="Thinking">🤔</button></div>
           <div class="hand-tools">
             <span class="hint" id="handHint"></span>
             <button class="btn small" type="button" id="powerBtn" hidden></button>
@@ -151,6 +158,8 @@
       <p id="overText"></p>
       <h3 class="over-h" id="overListH">This game</h3>
       <ol class="final" id="overList"></ol>
+      <h3 class="over-h" id="overAwardsH">Awards</h3>
+      <ol class="final awards" id="overAwards"></ol>
       <h3 class="over-h" id="overBoardH">Leaderboard</h3>
       <ol class="final board-final" id="overBoard"></ol>
       <div class="over-actions" id="overActions"></div>
@@ -210,6 +219,13 @@
       <li><b>Intercept:</b> play it during someone else's turn, before the vote on their answer is decided. You take over their turn: play a card and name a footballer instead of them. If they already played a card, it goes back to their hand and the table is put back as it was (no penalty for them). Play continues from you. After an Intercept you can't play a power card in that turn, and any miss (wrong or no answer, pass or time out) draws 3. If you have no normal card to put down, name a footballer for the table as it is.</li>
       <li><b>Winning with a power card:</b> if a Yellow or Red Card is your last card, play it on your turn: the next player draws and you win. If Intercept is your last card, take someone's turn and name a footballer who fits the three cards on the table: ✓ you win; wrong or no answer, you draw 3.</li>
     </ul>
+    <h3>Just for fun</h3>
+    <ul>
+      <li>Pick your shirt colour and number in the lobby.</li>
+      <li>Tap 😂 🔥 🤔 above your cards and it floats up from your seat.</li>
+      <li>Three right answers in a row puts 🔥 next to your name.</li>
+      <li>After each game: Top Scorer, Most Intercepts and Biggest Bluffer.</li>
+    </ul>
     <h3>What the cards mean</h3>
     <ul>
       <li><b>Played In (country):</b> played club football in that country's league system at any point in their career (Monaco counts as France, Swansea as England).</li>
@@ -228,6 +244,6 @@
   </form>
 </dialog>
 
-<script type="module" src="app.js?v=11"></script>
+<script type="module" src="app.js?v=12"></script>
 </body>
 </html>
