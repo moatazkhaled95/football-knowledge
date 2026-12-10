@@ -386,3 +386,7 @@ dialog::backdrop{background:rgba(5,15,10,.7)}
 /* bigger cards in your hand */
 .hand .card.sm{--w:128px}
 @media (max-width:720px){ .hand .card.sm{--w:100px} }
+
+/* pull your hand up: an empty message line takes no room */
+.game-main .feedback:empty{display:none}
+.hand-area{margin-top:-6px;position:relative;z-index:1} /* stays clickable where it overlaps the table area */

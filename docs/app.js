@@ -1,7 +1,7 @@
 // Football Knowledge — UI + peer-to-peer networking.
 // The room creator's browser is the "host": it holds the full game state and runs the rules (core.js).
 // Everyone else connects to it over WebRTC (PeerJS) and only ever receives their own view.
-import * as G from './core.js?v=9';
+import * as G from './core.js?v=10';
 
 const PREFIX = 'fk-knowledge-v1-';
 const $ = s => document.querySelector(s);
@@ -523,7 +523,15 @@ function renderGame() {
     }
   } else ov.hidden = true;
   if (v.phase === 'final' && celebratedSeq !== (v.event && v.event.seq)) { celebratedSeq = v.event && v.event.seq; confetti(); }
+  trimRing();
   tickClock();
+}
+// the table area keeps room for a seat at the bottom; when nobody sits that low, pull the hand up into it
+function trimRing() {
+  const ring = $('.game-ring');
+  ring.style.marginBottom = '0px';
+  const lowest = Math.max(...[...ring.querySelectorAll('.felt, .seat')].map(e => e.getBoundingClientRect().bottom));
+  ring.style.marginBottom = `-${Math.max(0, Math.floor(ring.getBoundingClientRect().bottom - lowest - 4))}px`;
 }
 
 // the "can we undo?" box: everyone sees it until a majority has decided
