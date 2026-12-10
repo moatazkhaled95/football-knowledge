@@ -1,7 +1,7 @@
 // Football Knowledge — UI + peer-to-peer networking.
 // The room creator's browser is the "host": it holds the full game state and runs the rules (core.js).
 // Everyone else connects to it over WebRTC (PeerJS) and only ever receives their own view.
-import * as G from './core.js?v=6';
+import * as G from './core.js?v=7';
 
 const PREFIX = 'fk-knowledge-v1-';
 const $ = s => document.querySelector(s);
@@ -164,6 +164,8 @@ function applyAct(p, msg) {
       G.vote(st, p, String(msg.v), now); break;
     }
     case 'pause': G.setPaused(st, p, !!msg.v, now); break;
+    case 'undo': G.askUndo(st, p, now); break;
+    case 'undoVote': G.voteUndo(st, p, !!msg.v, now); break;
     case 'settings': G.setSettings(st, p, msg.v || {}); break;
     case 'start': G.start(st, p, now); break;
     case 'play': G.play(st, p, String(msg.card), now); break;
@@ -290,7 +292,7 @@ function applyView(v) {
   if (v.phase === 'lobby') renderLobby(); else renderGame();
   if (v.event && v.event.seq !== lastSeq) {
     const first = lastSeq === 0; lastSeq = v.event.seq;
-    const mineAlready = v.event.pid === myPid && ['intercept', 'yellow', 'red', 'pass', 'pause'].includes(v.event.kind);
+    const mineAlready = v.event.pid === myPid && ['intercept', 'yellow', 'red', 'pass', 'pause', 'undoAsk'].includes(v.event.kind);
     if (!first && v.event.kind !== 'played' && !mineAlready) toast(v.event.text, v.event.bad ? 'bad' : v.event.kind === 'correct' || v.event.kind === 'win' ? 'good' : '');
   }
   if (v.phase !== lastPhase) {
@@ -410,11 +412,17 @@ function renderGame() {
     if (v.icp === v.cur) banner = `<b>Intercept!</b> ${isMyTurn ? 'Your answer must fit' : esc(curName) + ' must name a footballer who fits'} the table. <b>✓</b> ${v.players.find(p => p.id === v.cur).count ? 'carries on' : 'wins'}, <b>✗</b> draws 3.`;
   }
   else if (v.phase === 'over') banner = `<b>${esc(nameOf(v.winnerId))}</b> wins!`;
-  if (v.paused) banner = `<b>Paused</b> by ${v.paused.by === myPid ? 'you' : esc(nameOf(v.paused.by))}. Press Resume to carry on.`;
+  if (v.undoAsk) banner = '<b>Undo vote:</b> the game waits until it’s decided.';
+  else if (v.paused) banner = `<b>Paused</b> by ${v.paused.by === myPid ? 'you' : esc(nameOf(v.paused.by))}. Press Resume to carry on.`;
   const pause = $('#pauseBtn');
   pause.hidden = !['play', 'answer', 'judge'].includes(v.phase);
   pause.textContent = v.paused ? '▶ Resume' : '❚❚ Pause';
   pause.classList.toggle('paused', !!v.paused);
+  pause.disabled = !!v.undoAsk;
+  const undoBtn = $('#undoBtn');
+  undoBtn.hidden = pause.hidden;
+  undoBtn.disabled = !v.canUndo || !!v.undoAsk;
+  renderUndoAsk(v);
   $('#banner').innerHTML = banner;
   // table: 3 category slots + the power spot
   if (selected && (!usable(selected) || !v.hand.includes(selected))) selected = null;
@@ -480,6 +488,7 @@ function renderGame() {
     else if (h.kind === 'timeout') { cls = 'bad'; line = `${who} ran out of time, drew ${h.draw}`; }
     else if (h.kind === 'pass') { cls = 'bad'; line = `${who} passed, drew ${h.draw}`; }
     else if (h.kind === 'yellow' || h.kind === 'red') { cls = 'bad'; line = `${who} showed ${esc(h.target)} a ${h.kind} card: drew ${h.draw}`; }
+    else if (h.kind === 'undo') { line = `${who} asked to undo, and the last move was undone`; }
     else if (h.kind === 'intercept') { line = `${who} intercepted ${esc(h.target)}${h.returned ? `, ${esc(h.target)} took back ${esc(G.cardName(h.returned))}` : ''}`; }
     else line = esc(h.kind);
     return `<li class="${cls}">${line}<span class="combo">${esc(combo)}</span></li>`;
@@ -515,6 +524,21 @@ function renderGame() {
   } else ov.hidden = true;
   if (v.phase === 'final' && celebratedSeq !== (v.event && v.event.seq)) { celebratedSeq = v.event && v.event.seq; confetti(); }
   tickClock();
+}
+
+// the "can we undo?" box: everyone sees it until a majority has decided
+function renderUndoAsk(v) {
+  const ask = v.phase !== 'over' && v.phase !== 'final' ? v.undoAsk : null;
+  $('#undoBox').hidden = !ask;
+  if (!ask) return;
+  const mine = ask.votes[myPid], asker = ask.by === myPid;
+  const yes = Object.values(ask.votes).filter(Boolean).length;
+  $('#undoText').textContent = asker ? 'You asked to undo the last move.' : `${nameOf(ask.by)} wants to undo the last move. Agree?`;
+  $('#undoCount').textContent = `${yes} of ${ask.need} needed said yes${!asker && mine !== undefined ? ` · you said ${mine ? 'yes' : 'no'}` : ''}`;
+  $('#undoYes').hidden = asker;
+  $('#undoNo').textContent = asker ? 'Cancel' : 'No';
+  $('#undoYes').setAttribute('aria-pressed', mine === true);
+  $('#undoNo').setAttribute('aria-pressed', !asker && mine === false);
 }
 
 /* ---------------- points & celebration ---------------- */
@@ -581,6 +605,8 @@ document.addEventListener('click', async e => {
   if (t.dataset.sit) { doAct('sit', { seat: +t.dataset.sit }); return; }
   if (t.dataset.vote) { doAct('vote', { pid: t.dataset.pid, v: t.dataset.vote }); return; }
   if (t.id === 'pauseBtn') { doAct('pause', { v: !view.paused }); return; }
+  if (t.id === 'undoBtn') { doAct('undo'); return; }
+  if (t.id === 'undoYes' || t.id === 'undoNo') { doAct('undoVote', { v: t.id === 'undoYes' }); return; }
   if (t.id === 'copyLink') {
     const v = $('#inviteLink').value;
     try { await navigator.clipboard.writeText(v); t.textContent = 'Copied'; setTimeout(() => (t.textContent = 'Copy'), 1500); }

@@ -301,3 +301,51 @@ console.log('Spain/CB/ARG:', G.solutions({ ...ex, in: 'in.ES.1' }).map(p => p.na
   expectFail(() => G.giveUp(s, s.players[s.cur], 100000));
   console.log('pause OK');
 }
+
+{ // undo: needs more than half of all players, restores cards, table and turn
+  const setup = n => {
+    const { st, player: h } = G.newGame('UNDO1', 'H', n);
+    const ps = [h]; for (let i = 1; i < n; i++) ps.push(G.join(st, 'P' + i));
+    ps.forEach((p, i) => { G.sit(st, p, i); G.setReady(st, p, true); });
+    G.start(st, h, 0); st.cur = 0;
+    if (G.cardCat(h.hand[0]) === 'pow') h.hand[0] = 'nat.ARG.9';
+    return { st, ps };
+  };
+  const snap = st => JSON.stringify([st.cur, st.phase, st.table, st.deck, st.discard, st.players.map(p => p.hand)]);
+  const { st, ps: [h, a, b, c] } = setup(4);
+  expectFail(() => G.askUndo(st, a, 0)); // nothing to undo yet
+  const s0 = snap(st);
+  G.play(st, h, h.hand[0], 0);
+  const s1 = snap(st);
+  G.vote(st, a, 'wrong', 0); G.vote(st, b, 'wrong', 0); // misclick: h draws 2, turn moves on
+  G.askUndo(st, c, 1000);
+  expectFail(() => G.setPaused(st, a, false, 1000));
+  expectFail(() => G.play(st, a, a.hand[0], 1000));
+  G.voteUndo(st, a, true, 1000);
+  if (!st.undoAsk) throw new Error('2 of 4 must not be enough');
+  G.voteUndo(st, b, true, 1000);
+  if (st.undoAsk || st.paused || snap(st) !== s1 || Object.keys(st.votes).length) throw new Error('undo of the vote');
+  G.askUndo(st, a, 2000); G.voteUndo(st, b, true, 2000); G.voteUndo(st, c, true, 2000);
+  if (snap(st) !== s0) throw new Error('undo of the card');
+  // rejected: clock carries on where it was
+  G.play(st, h, h.hand[0], 2000);
+  const s2 = snap(st), deadline = st.deadline;
+  G.askUndo(st, a, 3000); G.voteUndo(st, b, false, 3000);
+  if (!st.undoAsk) throw new Error('rejected too early');
+  G.voteUndo(st, c, false, 4000);
+  if (st.undoAsk || st.paused || snap(st) !== s2 || st.deadline !== deadline + 1000) throw new Error('reject');
+  G.askUndo(st, a, 5000); G.voteUndo(st, a, false, 5000); // asker cancels
+  if (st.undoAsk) throw new Error('cancel');
+  // pass, yellow card and intercept can all be undone
+  for (const move of ['pass', 'pow.Y.9', 'pow.I.9']) {
+    const t = setup(3), [x, y] = t.ps;
+    if (move === 'pow.I.9') y.hand[0] = move; else if (move !== 'pass') x.hand[1] = move;
+    const before = snap(t.st);
+    if (move === 'pass') G.giveUp(t.st, x, 0); else G.play(t.st, move === 'pow.I.9' ? y : x, move, 0);
+    G.askUndo(t.st, x, 0); G.voteUndo(t.st, y, true, 0);
+    if (snap(t.st) !== before || t.st.icp) throw new Error('undo ' + move);
+  }
+  { const t = setup(4); G.play(t.st, t.ps[0], t.ps[0].hand[0], 0); G.askUndo(t.st, t.ps[1], 0); G.leave(t.st, t.ps[3], 0);
+    if (t.st.undoAsk || t.st.paused || t.st.undo.length) throw new Error('leave during undo'); }
+  console.log('undo OK');
+}

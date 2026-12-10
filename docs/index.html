@@ -10,7 +10,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Anton&family=Barlow:wght@400;500;600;700&family=Barlow+Condensed:wght@500;600;700&display=swap">
-<link rel="stylesheet" href="style.css?v=6">
+<link rel="stylesheet" href="style.css?v=7">
 <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
 </head>
 <body>
@@ -96,6 +96,7 @@
         <div class="tb-left"><span class="tag" id="gCode"></span><button class="link" type="button" data-open-rules>Rules</button></div>
         <div class="clock" id="clock" role="timer" aria-live="off"><div class="secs" id="secs">–</div></div>
         <button class="pause-btn" type="button" id="pauseBtn" hidden></button>
+        <button class="pause-btn undo-btn" type="button" id="undoBtn" hidden>↶ Undo</button>
       </header>
       <p class="banner" id="banner"></p>
 
@@ -131,6 +132,15 @@
       <ol class="history" id="history"></ol>
       <div class="side-foot"><button class="btn ghost small" type="button" id="leaveBtn">Leave game</button></div>
     </aside>
+  </div>
+
+  <div class="undo-box" id="undoBox" role="alertdialog" aria-labelledby="undoText" hidden>
+    <p id="undoText"></p>
+    <p class="count" id="undoCount"></p>
+    <div class="undo-actions">
+      <button class="btn small" type="button" id="undoYes">Yes</button>
+      <button class="btn small" type="button" id="undoNo">No</button>
+    </div>
   </div>
 
   <div class="overlay" id="overlay" hidden>
@@ -186,6 +196,7 @@
       <li><b>Setup.</b> Everyone gets 7 cards. One card from each category is turned face up: <b>Played In</b>, <b>Position</b> and <b>Nationality</b>. The fourth spot on the table is for power cards only.</li>
       <li><b>Voting.</b> Nobody types. Everyone except the player answering votes <b>✓</b> (right) or <b>✗</b> (wrong) under their name. More than half of the votes decides. On a tie the votes are cleared: talk it over and vote again. The game waits until the vote is decided.</li>
       <li><b>Pause.</b> Anyone can pause the game with the button under the clock, and anyone can resume it.</li>
+      <li><b>Undo.</b> Made a wrong click? Press <b>Undo</b> under the Pause button. If more than half of all players agree (the one asking counts), the last move is taken back, including any cards drawn. You can go back up to 5 moves. A finished game, or moves from before someone left, can't be undone.</li>
       <li><b>Kick-off.</b> A random player is picked to start. They play the first card.</li>
       <li><b>Your turn.</b> Play one card from your hand onto the slot of its own category. It replaces the card there. Then say a footballer who fits all three cards on the table.</li>
       <li><b>Penalties.</b> You don't play a card in time, or you pass instead of playing a card: draw 1. Once you've played a card you can't pass: the others vote. Wrong answer, no answer, or a footballer already used this game: vote ✗ and the player draws 2.</li>
@@ -217,6 +228,6 @@
   </form>
 </dialog>
 
-<script type="module" src="app.js?v=6"></script>
+<script type="module" src="app.js?v=7"></script>
 </body>
 </html>

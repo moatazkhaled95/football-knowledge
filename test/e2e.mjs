@@ -133,7 +133,7 @@ try {
   await waitText(b, '#banner', starter === 'Ben' ? "t.startsWith('Your turn')" : `t.includes('${starter}')`);
   step(`${starter} was picked at random to start; Ben's screen agrees`);
 
-  let turns = 0, didLate = false, didWrong = false, didRefresh = false, didHostReload = false, didIntercept = false, didRef = false, didPause = false;
+  let turns = 0, didLate = false, didWrong = false, didRefresh = false, didHostReload = false, didIntercept = false, didRef = false, didPause = false, didUndo = false;
   while (turns < 90) {
     st = await hostState();
     if (st.phase === 'over') break;
@@ -234,6 +234,20 @@ try {
       if (n !== cur.name) await pg.waitForSelector(`.jb[data-pid="${cur.id}"]`, { timeout: 15000 });
       const shown = await pg.$$eval('.jb', bs => bs.map(b => b.dataset.pid));
       if (n === cur.name ? shown.length : shown.length !== 2 || shown.some(id => id !== cur.id)) throw new Error(`wrong vote buttons for ${n}: ${shown}`);
+    }
+    if (turns >= 2 && !didUndo) {
+      didUndo = true;
+      const [asker, helper] = Object.entries(pages).filter(([n]) => n !== cur.name).map(e => e[1]);
+      const was = await hostState();
+      await asker.$eval('#undoBtn', el => el.click());
+      await helper.waitForSelector('#undoBox:not([hidden]) #undoYes:not([hidden])', { timeout: 15000 });
+      await a.screenshot({ path: 'shot-mobile-undo.png' });
+      await helper.$eval('#undoYes', el => el.click());
+      for (const pg of [host, a, b]) await pg.waitForSelector('#undoBox[hidden]', { timeout: 15000 });
+      const now = await hostState();
+      if (now.phase !== 'play' || now.players[now.cur].id !== cur.id || !now.players[now.cur].hand.includes(pick) || was.phase !== 'answer') throw new Error('undo did not take the card back');
+      step(`undo agreed by 2 of 3: ${cur.name} has ${G.cardName(pick)} back`);
+      await sleep(400); continue;
     }
     const before = cur.hand.length - 1;
     if (!didWrong && cur.name === 'Ben') {

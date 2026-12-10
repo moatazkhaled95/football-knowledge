@@ -365,3 +365,16 @@ dialog::backdrop{background:rgba(5,15,10,.7)}
   .pause-btn{top:calc(max(6px,env(safe-area-inset-top)) + 64px);right:max(6px,env(safe-area-inset-right));width:60px;height:28px;font-size:10px;letter-spacing:.02em}
   .game-main .banner{padding:0 66px}
 }
+
+/* ---------- undo ---------- */
+.undo-btn{top:calc(max(12px,env(safe-area-inset-top)) + 144px)}
+.pause-btn:disabled{opacity:.45;cursor:not-allowed}
+.undo-box{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);z-index:35;width:min(360px,calc(100% - 28px));background:var(--paper);color:var(--ink);
+  border-radius:16px;border:3px solid var(--yellow);padding:18px;display:flex;flex-direction:column;gap:10px;text-align:center;font-weight:700;font-size:18px;box-shadow:0 24px 50px -12px rgba(0,0,0,.75)}
+.undo-box[hidden]{display:none}
+.undo-box .count{font-weight:500;font-size:14px;color:var(--ink-soft)}
+.undo-actions{display:flex;gap:12px;justify-content:center}
+#undoYes{background:var(--good);color:var(--ink);min-width:96px}
+#undoNo{background:#ff8a76;color:var(--ink);min-width:96px}
+.undo-actions .btn[aria-pressed="true"]{box-shadow:0 0 0 3px var(--ink)}
+@media (max-width:720px){ .undo-btn{top:calc(max(6px,env(safe-area-inset-top)) + 96px)} }

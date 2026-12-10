@@ -1476,7 +1476,7 @@ export function start(st, p, now = Date.now()) {
   const standing = st.players.filter(x => x.seat == null);
   if (standing.length) fail(`${standing.map(x => x.name).join(', ')} still need${standing.length === 1 ? 's' : ''} to pick a seat.`);
   st.players.sort((a, b) => a.seat - b.seat); // turns go round the table in seat order
-  st.deck = buildDeck(); st.discard = []; st.used = []; st.history = []; st.table = null; st.winnerId = null; st.openTries = 0; st.power = null; st.result = null; st.icp = null; st.votes = {}; st.paused = null;
+  st.deck = buildDeck(); st.discard = []; st.used = []; st.history = []; st.table = null; st.winnerId = null; st.openTries = 0; st.power = null; st.result = null; st.icp = null; st.votes = {}; st.paused = null; st.undo = []; st.undoAsk = null;
   for (const x of st.players) { x.hand = []; draw(st, x, HAND_SIZE); }
   dealTable(st);
   // a random player starts by playing a card
@@ -1504,7 +1504,7 @@ function penalty(st, p, n, kind, text, now, extra = {}) {
 // points by place in one game; players with the same cards left share the better place
 export const PLACE_POINTS = [10, 7, 5, 3, 2, 1, 0, 0];
 function finish(st, winnerId) {
-  st.phase = 'over'; st.winnerId = winnerId; st.deadline = null; st.votes = {}; st.paused = null;
+  st.phase = 'over'; st.winnerId = winnerId; st.deadline = null; st.votes = {}; st.paused = null; st.undo = []; st.undoAsk = null;
   const key = r => (r.pid === winnerId ? -1 : r.cards);
   const rows = st.players.map(p => ({ pid: p.id, name: p.name, cards: p.hand.length }));
   for (const r of rows) {
@@ -1585,6 +1585,11 @@ function playPower(st, p, cardId, now) {
 
 export function play(st, p, cardId, now = Date.now()) {
   notPaused(st);
+  const before = snapshot(st);
+  playCard(st, p, cardId, now);
+  remember(st, before);
+}
+function playCard(st, p, cardId, now) {
   if (cardCat(cardId) === 'pow') return playPower(st, p, cardId, now);
   if (st.phase !== 'play') fail(st.phase === 'answer' ? 'You already played a card. Now name a footballer.' : 'You can’t play a card right now.');
   if (st.players[st.cur].id !== p.id) fail('It’s not your turn.');
@@ -1651,7 +1656,8 @@ function countVotes(st, now) {
   const voters = st.players.filter(x => x.id !== target.id);
   const cast = voters.map(x => st.votes?.[x.id]).filter(Boolean);
   const right = cast.filter(v => v === 'right').length, wrong = cast.length - right;
-  if (wrong * 2 > voters.length) return penalty(st, target, 2, 'wrong', `Wrong answer from ${target.name}.`, now);
+  const before = snapshot(st);
+  if (wrong * 2 > voters.length) { penalty(st, target, 2, 'wrong', `Wrong answer from ${target.name}.`, now); remember(st, before); return; }
   if (right * 2 > voters.length) {
     log(st, { kind: 'correct', pid: target.id, name: target.name, table: { ...st.table } });
     if (target.hand.length === 0) {
@@ -1661,6 +1667,7 @@ function countVotes(st, now) {
     }
     emit(st, { kind: 'correct', pid: target.id, text: `${target.name} ✓ right answer` });
     nextTurn(st, now, idx(st, target));
+    remember(st, before);
     return;
   }
   if (cast.length === voters.length) {
@@ -1669,8 +1676,64 @@ function countVotes(st, now) {
   }
 }
 
+/* ---------- undo ---------- */
+const UNDO_STEPS = 5;
+// everything a move can change
+const snapshot = st => JSON.stringify({ phase: st.phase, cur: st.cur, deck: st.deck, discard: st.discard, table: st.table, used: st.used, history: st.history,
+  lastPlay: st.lastPlay ?? null, icp: st.icp ?? null, icpCard: st.icpCard ?? null, power: st.power ?? null, hands: Object.fromEntries(st.players.map(p => [p.id, p.hand])) });
+// keep how things were before a move. A finished game can't be undone.
+function remember(st, before) {
+  if (st.phase === 'over') return;
+  st.undo = [...(st.undo || []), before].slice(-UNDO_STEPS);
+}
+const undoNeeded = st => Math.floor(st.players.length / 2) + 1; // more than half of all players
+
+// anyone can ask; the clock stops while the others decide
+export function askUndo(st, p, now = Date.now()) {
+  if (!['play', 'answer', 'judge'].includes(st.phase)) fail('There’s nothing to undo right now.');
+  if (st.undoAsk) fail('An undo vote is already running.');
+  if (!st.undo?.length) fail('There’s nothing to undo yet.');
+  const wasPaused = !!st.paused;
+  if (!wasPaused) setPaused(st, p, true, now);
+  st.undoAsk = { by: p.id, votes: { [p.id]: true }, wasPaused };
+  emit(st, { kind: 'undoAsk', pid: p.id, text: `${p.name} wants to undo the last move.` });
+}
+export function voteUndo(st, p, yes, now = Date.now()) {
+  const ask = st.undoAsk;
+  if (!ask) fail('That undo vote is over.');
+  ask.votes[p.id] = !!yes;
+  const all = st.players.map(x => ask.votes[x.id]);
+  const ayes = all.filter(v => v === true).length, noes = all.filter(v => v === false).length;
+  const need = undoNeeded(st);
+  if (ayes >= need) return undo(st, now);
+  // the one who asked can take it back; otherwise it fails once a majority is out of reach
+  if ((p.id === ask.by && !yes) || st.players.length - noes < need) cancelUndo(st, 'Undo rejected. The game carries on.', now);
+}
+function cancelUndo(st, text, now) {
+  const { wasPaused } = st.undoAsk;
+  st.undoAsk = null;
+  if (!wasPaused) { st.deadline = st.paused.ms == null ? null : now + st.paused.ms; st.paused = null; }
+  emit(st, { kind: 'undoNo', text });
+}
+function undo(st, now) {
+  const { by, wasPaused } = st.undoAsk;
+  const { hands, ...before } = JSON.parse(st.undo.pop());
+  Object.assign(st, before);
+  for (const p of st.players) p.hand = hands[p.id];
+  st.votes = {}; st.undoAsk = null;
+  // the turn we return to gets a full clock
+  const ms = st.settings.turnSecs * 1000;
+  if (st.phase === 'judge') st.phase = 'answer';
+  st.paused = wasPaused ? { ms, by } : null;
+  st.deadline = wasPaused ? null : now + ms;
+  const asker = st.players.find(x => x.id === by);
+  log(st, { kind: 'undo', pid: by, name: asker.name });
+  emit(st, { kind: 'undone', text: `Last move undone. It’s ${st.players[st.cur].name}’s turn.` });
+}
+
 // anyone can freeze the clock, and anyone can start it again
 export function setPaused(st, p, paused, now = Date.now()) {
+  if (st.undoAsk) fail('Vote on the undo first.');
   if (!['play', 'answer', 'judge'].includes(st.phase)) fail('There’s no turn to pause right now.');
   if (!!paused === !!st.paused) return;
   if (paused) {
@@ -1689,7 +1752,9 @@ export function giveUp(st, p, now = Date.now()) {
   if (!['play', 'answer', 'judge'].includes(st.phase) || st.players[st.cur].id !== p.id) fail('It’s not your turn.');
   // once a card is played, only the vote ends the turn
   if (st.phase !== 'play') fail('You already played a card. Wait for the others to vote.');
+  const before = snapshot(st);
   penalty(st, p, 1, 'pass', `${p.name} passed.`, now);
+  remember(st, before);
 }
 
 // host calls this regularly; applies time-outs
@@ -1708,7 +1773,9 @@ export function tick(st, now = Date.now()) {
   }
   if (st.phase === 'play') {
     const p = st.players[st.cur];
+    const before = snapshot(st);
     penalty(st, p, 1, 'timeout', `Time’s up for ${p.name}.`, now);
+    remember(st, before);
     return true;
   }
   if (st.phase === 'answer') {
@@ -1726,6 +1793,8 @@ export function leave(st, p, now = Date.now()) {
   st.discard.push(...p.hand); p.hand = [];
   st.players.splice(i, 1);
   if (!st.players.length) return;
+  if (st.undoAsk) cancelUndo(st, 'Undo cancelled.', now);
+  st.undo = [];
   if (st.hostId === p.id) { st.hostId = st.players[0].id; st.players[0].ready = true; }
   emit(st, { kind: 'left', text: `${p.name} left the game.` });
   if (st.phase === 'lobby' || st.phase === 'over' || st.phase === 'final') return;
@@ -1745,7 +1814,7 @@ export function leave(st, p, now = Date.now()) {
 export function rematch(st, p) {
   if (st.phase !== 'over' && st.phase !== 'final') fail('The game isn’t over yet.');
   if (p.id !== st.hostId) fail('Only the host can start a new game.');
-  st.phase = 'lobby'; st.table = null; st.deck = []; st.discard = []; st.used = []; st.deadline = null; st.winnerId = null; st.power = null; st.result = null; st.votes = {}; st.paused = null;
+  st.phase = 'lobby'; st.table = null; st.deck = []; st.discard = []; st.used = []; st.deadline = null; st.winnerId = null; st.power = null; st.result = null; st.votes = {}; st.paused = null; st.undo = []; st.undoAsk = null;
   for (const x of st.players) { x.hand = []; x.ready = x.id === st.hostId; }
   emit(st, { kind: 'lobby', text: 'Back in the lobby for a rematch.' });
 }
@@ -1780,6 +1849,7 @@ export function viewFor(st, pid, now = Date.now()) {
     cur: st.players[st.cur] ? st.players[st.cur].id : null,
     table: st.table, power: st.power || null, icp: st.icp || null, deckCount: st.deck.length, usedCount: st.used.length,
     history: st.history.slice(0, 40), event: st.event, winnerId: st.winnerId,
+    canUndo: !!st.undo?.length, undoAsk: st.undoAsk ? { ...st.undoAsk, need: undoNeeded(st) } : null,
     votes: st.votes || {}, paused: st.paused ? { by: st.paused.by } : null,
     remainingMs: st.paused ? st.paused.ms : st.deadline ? Math.max(0, st.deadline - now) : null,
     totalMs: st.phase === 'opening' ? OPENING_MS : st.settings.turnSecs * 1000,
