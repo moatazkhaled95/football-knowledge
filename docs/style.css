@@ -378,3 +378,7 @@ dialog::backdrop{background:rgba(5,15,10,.7)}
 #undoNo{background:#ff8a76;color:var(--ink);min-width:96px}
 .undo-actions .btn[aria-pressed="true"]{box-shadow:0 0 0 3px var(--ink)}
 @media (max-width:720px){ .undo-btn{top:calc(max(6px,env(safe-area-inset-top)) + 96px)} }
+
+/* no divider above your hand, and the cards sit a bit higher */
+.hand-area{border-top:0;padding-top:0;margin-top:-14px}
+.game-main .feedback{margin-top:-14px}
