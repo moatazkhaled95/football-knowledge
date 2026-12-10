@@ -453,3 +453,8 @@ dialog::backdrop{background:rgba(5,15,10,.7)}
 .stolen{font-family:var(--display);font-size:clamp(64px,17vw,190px);color:var(--yellow);-webkit-text-stroke:3px var(--ink);text-shadow:8px 8px 0 var(--ink);transform:skewX(-10deg);animation:swoosh 2.2s cubic-bezier(.2,.8,.2,1) both}
 @keyframes swoosh{0%{transform:translateX(-120vw) skewX(-35deg)}20%,78%{transform:translateX(0) skewX(-10deg)}100%{transform:translateX(120vw) skewX(-35deg)}}
 @keyframes momentfade{0%{opacity:0}8%,82%{opacity:1}100%{opacity:0}}
+
+/* ---------- sound button + season table ---------- */
+.mute{width:38px;height:34px;border-radius:9px;border:1px solid var(--line-strong);background:rgba(0,0,0,.25);font-size:18px;line-height:1;padding:0}
+.lobby-extra{display:flex;align-items:center;justify-content:space-between;gap:10px}
+#season .final .wins{color:var(--ink-soft)}

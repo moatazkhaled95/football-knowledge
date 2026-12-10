@@ -1,8 +1,10 @@
 // Football Knowledge — UI + peer-to-peer networking.
 // The room creator's browser is the "host": it holds the full game state and runs the rules (core.js).
 // Everyone else connects to it over WebRTC (PeerJS) and only ever receives their own view.
-import * as G from './core.js?v=12';
+import * as G from './core.js?v=13';
+import * as sound from './sound.js?v=13';
 
+const SEASON_KEY = 'fk_season';
 const PREFIX = 'fk-knowledge-v1-';
 const $ = s => document.querySelector(s);
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -209,11 +211,14 @@ function applyAct(p, msg) {
   changed();
   return res;
 }
-function changed() { saveHost(); pushViews(); }
+function changed() {
+  if (st.seasonPending) { store.set(SEASON_KEY, G.addToSeason(store.get(SEASON_KEY), st.result)); st.seasonPending = false; }
+  saveHost(); pushViews();
+}
 function pushViews() {
-  const now = Date.now();
-  for (const { conn, pid } of conns.values()) if (pid) safeSend(conn, { t: 'state', view: G.viewFor(st, pid, now) });
-  applyView(G.viewFor(st, myPid, now));
+  const now = Date.now(), season = G.seasonTable(store.get(SEASON_KEY));
+  for (const { conn, pid } of conns.values()) if (pid) safeSend(conn, { t: 'state', view: { ...G.viewFor(st, pid, now), season } });
+  applyView({ ...G.viewFor(st, myPid, now), season });
 }
 
 /* ---------------- networking: guest ---------------- */
@@ -302,9 +307,10 @@ const nameOf = id => (view.players.find(p => p.id === id) || {}).name || 'Someon
 function applyView(v) {
   view = v; viewAt = performance.now();
   if (v.phase === 'lobby') renderLobby(); else renderGame();
+  if ($('#season').open) renderSeason();
   if (v.event && v.event.seq !== lastSeq) {
     const first = lastSeq === 0; lastSeq = v.event.seq;
-    if (!first) bigMoment(v.event);
+    if (!first) { bigMoment(v.event); eventSound(v.event.kind); }
     const mineAlready = v.event.pid === myPid && ['intercept', 'yellow', 'red', 'pass', 'pause', 'undoAsk'].includes(v.event.kind);
     if (!first && v.event.kind !== 'played' && !mineAlready) toast(v.event.text, v.event.bad ? 'bad' : v.event.kind === 'correct' || v.event.kind === 'win' ? 'good' : '');
   }
@@ -603,6 +609,23 @@ function jersey(kit) {
   return `<svg class="jersey" viewBox="0 0 40 36" aria-hidden="true"><path d="M13 2 L4 7 L1 16 L8 18 L9 14 L9 34 L31 34 L31 14 L32 18 L39 16 L36 7 L27 2 C25 7 15 7 13 2 Z" fill="${c}" stroke="#fff" stroke-width="1.6" stroke-linejoin="round"/><text x="20" y="26" text-anchor="middle" font-size="15" font-weight="800" fill="${ink}">${n}</text></svg>`;
 }
 
+/* ---------------- sounds & season table ---------------- */
+const EVENT_SOUND = { start: 'whistle', correct: 'cheer', wrong: 'boo', repeat: 'boo', timeout: 'whistle', judge: 'whistle', pass: 'boo', yellow: 'whistle', red: 'whistle', intercept: 'whistle', win: 'fulltime' };
+const eventSound = kind => sound.play(EVENT_SOUND[kind]);
+function renderMute() {
+  for (const b of document.querySelectorAll('[data-mute]')) {
+    b.textContent = sound.isMuted() ? '🔇' : '🔊';
+    b.setAttribute('aria-label', sound.isMuted() ? 'Turn sound on' : 'Turn sound off');
+    b.title = b.getAttribute('aria-label');
+  }
+}
+function renderSeason() {
+  const s = view?.season;
+  $('#seasonGames').textContent = s?.games ? `${gamesLabel(s.games)} played` : 'No games finished yet.';
+  $('#seasonList').innerHTML = (s?.rows || []).map(r => `<li class="${r.rank === 1 ? 'win' : ''}"><span>${placeTag(r.rank)} ${esc(r.name)}</span><span><b>${r.points}</b> pts<span class="wins"> · ${r.wins}W · ${r.games}G</span></span></li>`).join('');
+  $('#seasonReset').hidden = !(role === 'host' && s?.games);
+}
+
 /* ---------------- points & celebration ---------------- */
 let celebratedSeq = null;
 const gamesLabel = n => `${n} game${n === 1 ? '' : 's'}`;
@@ -646,6 +669,7 @@ function openInfo(k) {
 let resizeT = null;
 addEventListener('resize', () => { clearTimeout(resizeT); resizeT = setTimeout(() => { if (view) view.phase === 'lobby' ? renderLobby() : renderGame(); }, 150); });
 
+let lastTick = null;
 function tickClock() {
   if (!view || view.phase === 'lobby') return;
   const clock = $('#clock'), secs = $('#secs');
@@ -654,7 +678,9 @@ function tickClock() {
   if (view.paused) return set(Math.min(1, view.remainingMs / view.totalMs), Math.ceil(view.remainingMs / 1000));
   if (view.remainingMs == null || view.phase === 'over') return set(0, '–');
   const left = Math.max(0, view.remainingMs - (performance.now() - viewAt));
-  set(Math.min(1, left / view.totalMs), Math.ceil(left / 1000), left <= 5000 ? ' danger' : left <= 10000 ? ' warn' : '');
+  const whole = Math.ceil(left / 1000);
+  set(Math.min(1, left / view.totalMs), whole, left <= 5000 ? ' danger' : left <= 10000 ? ' warn' : '');
+  if (whole !== lastTick) { lastTick = whole; if (whole >= 1 && whole <= 5) sound.play('tick'); }
 }
 setInterval(tickClock, 200);
 
@@ -665,6 +691,13 @@ document.addEventListener('click', async e => {
   if (t.matches('[data-open-rules]')) { $('#rules').showModal(); return; }
   if (t.dataset.info) { openInfo(t.dataset.info); return; }
   if (t.dataset.sit) { doAct('sit', { seat: +t.dataset.sit }); return; }
+  if (t.hasAttribute('data-mute')) { sound.setMuted(!sound.isMuted()); renderMute(); sound.unlock(); sound.play('whistle'); return; }
+  if (t.hasAttribute('data-open-season')) { renderSeason(); $('#season').showModal(); return; }
+  if (t.id === 'seasonReset') {
+    $('#season').close();
+    ask('Clear the season table?', 'All points from every game night are deleted. This can’t be undone.', 'Clear', () => { store.del(SEASON_KEY); pushViews(); });
+    return;
+  }
   if (t.dataset.react) { act('react', { e: t.dataset.react }); return; }
   if (t.dataset.kit) { const me = view.players.find(p => p.id === myPid); doAct('kit', { c: +t.dataset.kit, n: me.kit?.n ?? 10 }); return; }
   if (t.dataset.vote) { doAct('vote', { pid: t.dataset.pid, v: t.dataset.vote }); return; }
@@ -772,6 +805,8 @@ $('#joinCode').addEventListener('input', e => { e.target.value = e.target.value.
 $('#ask').addEventListener('close', () => { const fn = onYes; onYes = null; if ($('#ask').returnValue === 'yes' && fn) fn(); });
 
 function boot() {
+  renderMute();
+  for (const type of ['pointerdown', 'keydown']) addEventListener(type, sound.unlock, { capture: true });
   $('#heroCards').innerHTML = ['in.EN.1', 'pos.CB.1', 'nat.ARG.1'].map(id => cardHTML(id, 'sm')).join('');
   const lastSeats = store.get('fk_seats') || 4;
   $('#createSeats').innerHTML = [2, 3, 4, 5, 6, 7, 8].map(n => `<button type="button" data-n="${n}" aria-pressed="${n === lastSeats}">${n}</button>`).join('');

@@ -1537,12 +1537,27 @@ function finish(st, winnerId) {
   rows.sort((a, b) => a.place - b.place || a.name.localeCompare(b.name));
   st.result = rows;
   st.awards = awardsFor(st);
+  st.seasonPending = true; // the room creator's browser adds this game to the season table
   st.scores = st.scores || {};
   for (const r of rows) {
     const sc = st.scores[r.pid] = st.scores[r.pid] || { name: r.name, points: 0, wins: 0, games: 0 };
     sc.name = r.name; sc.points += r.points; sc.games++; if (r.place === 1) sc.wins++;
   }
   st.gamesPlayed = (st.gamesPlayed || 0) + 1;
+}
+// the season table lives on across rooms, so players are matched by name
+export function addToSeason(season, result) {
+  const players = { ...(season?.players || {}) };
+  for (const r of result) {
+    const key = '~' + r.name.toLowerCase();
+    const old = players[key] || { points: 0, wins: 0, games: 0 };
+    players[key] = { name: r.name, points: old.points + r.points, wins: old.wins + (r.place === 1 ? 1 : 0), games: old.games + 1 };
+  }
+  return { games: (season?.games || 0) + 1, players };
+}
+export function seasonTable(season) {
+  const rows = Object.values(season?.players || {}).sort((a, b) => b.points - a.points || b.wins - a.wins || a.name.localeCompare(b.name));
+  return { games: season?.games || 0, rows: rows.map(r => ({ ...r, rank: 1 + rows.filter(o => o.points > r.points || (o.points === r.points && o.wins > r.wins)).length })) };
 }
 export function leaderboard(st) {
   const here = new Set(st.players.map(p => p.id));

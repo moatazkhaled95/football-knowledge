@@ -10,7 +10,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Anton&family=Barlow:wght@400;500;600;700&family=Barlow+Condensed:wght@500;600;700&display=swap">
-<link rel="stylesheet" href="style.css?v=12">
+<link rel="stylesheet" href="style.css?v=13">
 <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
 </head>
 <body>
@@ -86,6 +86,7 @@
       </div>
       <p class="hint">Each player gets 7 cards. There are 122 cards in the deck, including 9 power cards. After each answer, the other players vote ✓ or ✗.</p>
       <button class="link" type="button" data-open-rules>Read the rules</button>
+      <div class="lobby-extra"><button class="link" type="button" data-open-season>🏆 Season table</button><button class="mute" type="button" data-mute></button></div>
     </section>
     <section class="panel" id="lobbyBoardPanel" hidden>
       <h2>Leaderboard <span class="muted" id="lobbyGames"></span></h2>
@@ -99,7 +100,7 @@
   <div class="game-wrap">
     <div class="game-main">
       <header class="topbar">
-        <div class="tb-left"><span class="tag" id="gCode"></span><button class="link" type="button" data-open-rules>Rules</button></div>
+        <div class="tb-left"><span class="tag" id="gCode"></span><button class="link" type="button" data-open-rules>Rules</button><button class="link" type="button" data-open-season>Season</button><button class="mute" type="button" data-mute></button></div>
         <div class="clock" id="clock" role="timer" aria-live="off"><div class="secs" id="secs">–</div></div>
         <button class="pause-btn" type="button" id="pauseBtn" hidden></button>
         <button class="pause-btn undo-btn" type="button" id="undoBtn" hidden>↶ Undo</button>
@@ -186,6 +187,19 @@
   </form>
 </dialog>
 
+<dialog id="season">
+  <form method="dialog" class="rules-body">
+    <h2>🏆 Season table</h2>
+    <p class="hint" id="seasonGames"></p>
+    <ol class="final" id="seasonList"></ol>
+    <p class="hint">Saved on the room creator's device and kept across game nights. Players are matched by name, so use the same name each time.</p>
+    <div class="ask-actions">
+      <button class="btn" value="close">Close</button>
+      <button class="btn cancel" type="button" id="seasonReset" hidden>Clear table</button>
+    </div>
+  </form>
+</dialog>
+
 <dialog id="ask">
   <form method="dialog" class="rules-body">
     <h2 id="askTitle"></h2>
@@ -222,6 +236,8 @@
     <h3>Just for fun</h3>
     <ul>
       <li>Pick your shirt colour and number in the lobby.</li>
+      <li>Tap 🔊 to turn the sounds off or on.</li>
+      <li>The 🏆 Season table adds up points from every game night hosted on the room creator's device.</li>
       <li>Tap 😂 🔥 🤔 above your cards and it floats up from your seat.</li>
       <li>Three right answers in a row puts 🔥 next to your name.</li>
       <li>After each game: Top Scorer, Most Intercepts and Biggest Bluffer.</li>
@@ -244,6 +260,6 @@
   </form>
 </dialog>
 
-<script type="module" src="app.js?v=12"></script>
+<script type="module" src="app.js?v=13"></script>
 </body>
 </html>

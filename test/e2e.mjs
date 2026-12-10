@@ -308,6 +308,19 @@ try {
   if (rows.length !== 3 || !rows[0].includes('+10')) throw new Error('results list: ' + rows.join(' | '));
   console.log('  results:', rows.join(' | '));
   await host.screenshot({ path: 'shot-host-over.png' });
+  // the finished game is in the season table, for guests too
+  await b.$eval('#game [data-open-season]', el => el.click());
+  await b.waitForSelector('#season[open]', { timeout: 5000 });
+  const season = await b.$$eval('#seasonList li', els => els.map(e => e.textContent.replace(/\s+/g, ' ').trim()));
+  if (season.length !== 3 || !season[0].includes('10 pts')) throw new Error('season table: ' + season.join(' | '));
+  await b.screenshot({ path: 'shot-season.png' });
+  await b.$eval('#season button[value=close]', el => el.click());
+  step('season table: ' + season.join(' | '));
+  // every sound plays without errors, and mute is remembered
+  await a.evaluate(async () => { const s = await import('./sound.js?v=13'); s.unlock(); for (const n of ['whistle', 'cheer', 'boo', 'tick', 'fulltime']) s.play(n); });
+  await a.$eval('#game [data-mute]', el => el.click());
+  if (await a.evaluate(() => localStorage.getItem('fk_muted')) !== '1') throw new Error('mute not saved');
+  step('sounds play, mute works');
   // host ends the session: final leaderboard + trophy everywhere
   await host.click('#endSessionBtn');
   for (const p of [host, a, b]) await p.waitForSelector('.over-card.final-mode #trophy:not([hidden])', { timeout: 15000 });

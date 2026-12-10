@@ -376,3 +376,12 @@ console.log('Spain/CB/ARG:', G.solutions({ ...ex, in: 'in.ES.1' }).map(p => p.na
   if (st.phase !== 'over' || names['Top Scorer'] !== 'H' || names['Biggest Bluffer'] !== 'A' || names['Most Intercepts']) throw new Error('awards ' + JSON.stringify(names));
   console.log('streaks, awards, shirts OK');
 }
+
+{ // season table: adds up across rooms, matched by name
+  let season = G.addToSeason(null, [{ name: 'Wiza', place: 1, points: 10 }, { name: 'li', place: 2, points: 7 }]);
+  season = G.addToSeason(JSON.parse(JSON.stringify(season)), [{ name: 'Li', place: 1, points: 10 }, { name: 'wiza', place: 2, points: 7 }, { name: '__proto__', place: 3, points: 5 }]);
+  const t = G.seasonTable(season);
+  if (t.games !== 2 || t.rows.length !== 3 || t.rows[0].points !== 17 || t.rows[1].points !== 17 || t.rows[0].wins !== 1 || t.rows[0].rank !== 1 || t.rows[1].rank !== 1 || t.rows[2].games !== 1) throw new Error('season ' + JSON.stringify(t));
+  if (G.seasonTable(null).rows.length) throw new Error('empty season');
+  console.log('season table OK');
+}
