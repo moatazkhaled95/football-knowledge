@@ -351,3 +351,17 @@ dialog::backdrop{background:rgba(5,15,10,.7)}
   .clock{--d:60px;top:max(6px,env(safe-area-inset-top));right:max(6px,env(safe-area-inset-right))}
   .topbar{min-height:52px;padding-right:64px}
 }
+
+/* ---------- voting + pause ---------- */
+.jb[aria-pressed="true"]{box-shadow:0 0 0 3px #fff}
+.game-ring .seat .judge{grid-template-columns:1fr 1fr}
+.game-ring .seat .judge.tally{min-height:32px;align-items:center;justify-items:center}
+.tally .ok{color:var(--good)} .tally .bad{color:#ff8a76}
+.pause-btn{position:fixed;top:calc(max(12px,env(safe-area-inset-top)) + 104px);right:max(12px,env(safe-area-inset-right));z-index:30;width:96px;height:34px;padding:0;
+  border:1px solid var(--line-strong);border-radius:10px;background:var(--ink);color:var(--chalk);font-family:var(--cond);font-weight:700;font-size:15px;letter-spacing:.06em;text-transform:uppercase;box-shadow:0 8px 22px -6px rgba(0,0,0,.65)}
+.pause-btn.paused{background:var(--yellow);border-color:var(--yellow);color:var(--ink)}
+@media (max-width:720px){
+  .game-ring .seat .judge.tally{min-height:28px}
+  .pause-btn{top:calc(max(6px,env(safe-area-inset-top)) + 64px);right:max(6px,env(safe-area-inset-right));width:60px;height:28px;font-size:10px;letter-spacing:.02em}
+  .game-main .banner{padding:0 66px}
+}

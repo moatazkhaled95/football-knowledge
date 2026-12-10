@@ -1476,7 +1476,7 @@ export function start(st, p, now = Date.now()) {
   const standing = st.players.filter(x => x.seat == null);
   if (standing.length) fail(`${standing.map(x => x.name).join(', ')} still need${standing.length === 1 ? 's' : ''} to pick a seat.`);
   st.players.sort((a, b) => a.seat - b.seat); // turns go round the table in seat order
-  st.deck = buildDeck(); st.discard = []; st.used = []; st.history = []; st.table = null; st.winnerId = null; st.openTries = 0; st.power = null; st.result = null; st.icp = null;
+  st.deck = buildDeck(); st.discard = []; st.used = []; st.history = []; st.table = null; st.winnerId = null; st.openTries = 0; st.power = null; st.result = null; st.icp = null; st.votes = {}; st.paused = null;
   for (const x of st.players) { x.hand = []; draw(st, x, HAND_SIZE); }
   dealTable(st);
   // a random player starts by playing a card
@@ -1488,7 +1488,7 @@ export function start(st, p, now = Date.now()) {
 }
 
 function nextTurn(st, now, fromIndex = st.cur) {
-  st.lastPlay = null; st.icp = null;
+  st.lastPlay = null; st.icp = null; st.votes = {};
   st.cur = (fromIndex + 1) % st.players.length;
   st.phase = 'play'; st.deadline = now + st.settings.turnSecs * 1000;
 }
@@ -1504,7 +1504,7 @@ function penalty(st, p, n, kind, text, now, extra = {}) {
 // points by place in one game; players with the same cards left share the better place
 export const PLACE_POINTS = [10, 7, 5, 3, 2, 1, 0, 0];
 function finish(st, winnerId) {
-  st.phase = 'over'; st.winnerId = winnerId; st.deadline = null;
+  st.phase = 'over'; st.winnerId = winnerId; st.deadline = null; st.votes = {}; st.paused = null;
   const key = r => (r.pid === winnerId ? -1 : r.cards);
   const rows = st.players.map(p => ({ pid: p.id, name: p.name, cards: p.hand.length }));
   for (const r of rows) {
@@ -1534,6 +1534,7 @@ function endFewest(st) {
 }
 
 function playPower(st, p, cardId, now) {
+  notPaused(st);
   const k = cardKey(cardId), i = p.hand.indexOf(cardId);
   if (i < 0) fail('That card isn’t in your hand.');
   const cur = st.players[st.cur];
@@ -1554,7 +1555,7 @@ function playPower(st, p, cardId, now) {
       const j = st.discard.indexOf(st.icpCard);
       if (j >= 0) cur.hand.push(...st.discard.splice(j, 1));
     }
-    st.lastPlay = null;
+    st.lastPlay = null; st.votes = {};
     log(st, { kind: 'intercept', pid: p.id, name: p.name, target: cur.name, returned: lp ? lp.card : null, table: { ...st.table } });
     emit(st, { kind: 'intercept', pid: p.id, text: `${p.name} intercepted ${cur.name} and plays instead!${lp ? ` ${cur.name} takes back ${cardName(lp.card)}.` : ''}`, bad: true });
     st.cur = idx(st, p); st.phase = 'play'; st.deadline = now + st.settings.turnSecs * 1000;
@@ -1583,6 +1584,7 @@ function playPower(st, p, cardId, now) {
 }
 
 export function play(st, p, cardId, now = Date.now()) {
+  notPaused(st);
   if (cardCat(cardId) === 'pow') return playPower(st, p, cardId, now);
   if (st.phase !== 'play') fail(st.phase === 'answer' ? 'You already played a card. Now name a footballer.' : 'You can’t play a card right now.');
   if (st.players[st.cur].id !== p.id) fail('It’s not your turn.');
@@ -1590,7 +1592,7 @@ export function play(st, p, cardId, now = Date.now()) {
   const c = cardCat(cardId);
   st.lastPlay = { pid: p.id, card: cardId, cat: c, replaced: st.table[c] };
   st.discard.push(st.table[c]); st.table[c] = cardId; p.hand.splice(i, 1);
-  st.phase = 'answer';
+  st.phase = 'answer'; st.votes = {};
   emit(st, { kind: 'played', pid: p.id, text: `${p.name} played ${cardName(cardId)} on ${CATS[c].label}.`, card: cardId });
 }
 
@@ -1634,41 +1636,59 @@ export function answer(st, p, name, now = Date.now()) {
   return { changed: true, kind: 'good', msg: `${f.name} is correct${r.fuzzy ? ` (we read your answer as ${f.name})` : ''}.` };
 }
 
-// The room creator listens to the answer (said out loud) and rules on it.
-// opening: verdict 'right' for player `pid` → they kick off.
-// answer/judge phase: 'right' | 'wrong' (draw 2) | 'none' (no answer, draw 1) for the current player.
-export function judge(st, p, pid, verdict, now = Date.now()) {
-  if (p.id !== st.hostId) fail('Only the room creator can judge answers.');
-  const target = st.players.find(x => x.id === pid);
-  if (!target) fail('Player not found.');
-  if (st.phase === 'opening') {
-    if (verdict === 'wrong') { emit(st, { kind: 'nope', pid: target.id, text: `${target.name}: not right. Keep trying!`, bad: true }); return; }
-    if (verdict !== 'right') fail('At kick-off, tick ✓ or ✗.');
-    log(st, { kind: 'opening', pid: target.id, name: target.name, table: { ...st.table } });
-    emit(st, { kind: 'correct', pid: target.id, text: `${target.name} got it right and kicks off!` });
-    st.cur = idx(st, target); st.phase = 'play'; st.deadline = now + st.settings.turnSecs * 1000;
+// Answers are said out loud and everyone except the answering player votes ✓ or ✗.
+// More than half of the voters decides it. An even split clears the votes so they can talk and vote again.
+export function vote(st, p, verdict, now = Date.now()) {
+  notPaused(st);
+  if (st.phase !== 'answer' && st.phase !== 'judge') fail(st.phase === 'play' ? `${st.players[st.cur].name} hasn’t played a card yet.` : 'There’s nothing to vote on right now.');
+  if (st.players[st.cur].id === p.id) fail('You can’t vote on your own answer.');
+  if (verdict !== 'right' && verdict !== 'wrong') fail('Vote ✓ or ✗.');
+  st.votes = { ...st.votes, [p.id]: verdict };
+  countVotes(st, now);
+}
+function countVotes(st, now) {
+  const target = st.players[st.cur];
+  const voters = st.players.filter(x => x.id !== target.id);
+  const cast = voters.map(x => st.votes?.[x.id]).filter(Boolean);
+  const right = cast.filter(v => v === 'right').length, wrong = cast.length - right;
+  if (wrong * 2 > voters.length) return penalty(st, target, 2, 'wrong', `Wrong answer from ${target.name}.`, now);
+  if (right * 2 > voters.length) {
+    log(st, { kind: 'correct', pid: target.id, name: target.name, table: { ...st.table } });
+    if (target.hand.length === 0) {
+      finish(st, target.id);
+      emit(st, { kind: 'win', pid: target.id, text: `${target.name} got it right with their last card and wins!` });
+      return;
+    }
+    emit(st, { kind: 'correct', pid: target.id, text: `${target.name} ✓ right answer` });
+    nextTurn(st, now, idx(st, target));
     return;
   }
-  if (st.phase === 'play' && verdict === 'none' && st.players[st.cur].id === target.id) return penalty(st, target, 1, 'timeout', `No answer from ${target.name}.`, now);
-  if (st.phase !== 'answer' && st.phase !== 'judge') fail(st.phase === 'play' ? `${st.players[st.cur].name} hasn’t played a card yet.` : 'There’s nothing to judge right now.');
-  if (st.players[st.cur].id !== target.id) fail(`It’s ${st.players[st.cur].name}’s turn, not ${target.name}’s.`);
-  if (verdict === 'wrong') return penalty(st, target, 2, 'wrong', `Wrong answer from ${target.name}.`, now);
-  if (verdict === 'none') return penalty(st, target, 1, 'timeout', `No answer from ${target.name}.`, now);
-  if (verdict !== 'right') fail('Unknown verdict.');
-  log(st, { kind: 'correct', pid: target.id, name: target.name, table: { ...st.table } });
-  if (target.hand.length === 0) {
-    finish(st, target.id);
-    emit(st, { kind: 'win', pid: target.id, text: `${target.name} got it right with their last card and wins!` });
-    return;
+  if (cast.length === voters.length) {
+    st.votes = {};
+    emit(st, { kind: 'tie', text: 'It’s a tie. Talk it over and vote again.' });
   }
-  emit(st, { kind: 'correct', pid: target.id, text: `${target.name} ✓ right answer` });
-  nextTurn(st, now, idx(st, target));
 }
 
+// anyone can freeze the clock, and anyone can start it again
+export function setPaused(st, p, paused, now = Date.now()) {
+  if (!['play', 'answer', 'judge'].includes(st.phase)) fail('There’s no turn to pause right now.');
+  if (!!paused === !!st.paused) return;
+  if (paused) {
+    st.paused = { ms: st.deadline ? Math.max(0, st.deadline - now) : null, by: p.id };
+    st.deadline = null;
+  } else {
+    st.deadline = st.paused.ms == null ? null : now + st.paused.ms;
+    st.paused = null;
+  }
+  emit(st, { kind: 'pause', pid: p.id, text: `${p.name} ${paused ? 'paused' : 'resumed'} the game.` });
+}
+function notPaused(st) { if (st.paused) fail('The game is paused.'); }
+
 export function giveUp(st, p, now = Date.now()) {
+  notPaused(st);
   if (!['play', 'answer', 'judge'].includes(st.phase) || st.players[st.cur].id !== p.id) fail('It’s not your turn.');
-  // once a card is played, only the room creator's verdict ends the turn
-  if (st.phase !== 'play') fail('You already played a card. Wait for the room creator’s ✓ or ✗.');
+  // once a card is played, only the vote ends the turn
+  if (st.phase !== 'play') fail('You already played a card. Wait for the others to vote.');
   penalty(st, p, 1, 'pass', `${p.name} passed.`, now);
 }
 
@@ -1692,10 +1712,10 @@ export function tick(st, now = Date.now()) {
     return true;
   }
   if (st.phase === 'answer') {
-    // they played a card; the room creator now decides: right, wrong or no answer
+    // they played a card; the turn stays open until the others have voted
     const p = st.players[st.cur];
     st.phase = 'judge'; st.deadline = null;
-    emit(st, { kind: 'judge', pid: p.id, text: `Time’s up for ${p.name}. Waiting for the verdict.` });
+    emit(st, { kind: 'judge', pid: p.id, text: `Time’s up for ${p.name}. Waiting for the votes.` });
     return true;
   }
   return false;
@@ -1711,14 +1731,21 @@ export function leave(st, p, now = Date.now()) {
   if (st.phase === 'lobby' || st.phase === 'over' || st.phase === 'final') return;
   if (st.players.length < 2) { finish(st, st.players[0].id); emit(st, { kind: 'win', pid: st.players[0].id, text: `${st.players[0].name} wins: everyone else left.` }); return; }
   if (st.phase === 'opening') { if (st.cur >= st.players.length) st.cur = 0; return; }
-  if (i < st.cur) st.cur--;
-  else if (i === st.cur) { st.cur = (i - 1 + st.players.length) % st.players.length; nextTurn(st, now); }
+  if (i === st.cur) { st.cur = (i - 1 + st.players.length) % st.players.length; nextTurn(st, now); }
+  else {
+    if (i < st.cur) st.cur--;
+    // one voter fewer: the votes already in may now be enough
+    if (st.votes) delete st.votes[p.id];
+    if ((st.phase === 'answer' || st.phase === 'judge') && !st.paused) countVotes(st, now);
+  }
+  // a new turn started while paused: its clock stays frozen too
+  if (st.paused && st.deadline) { st.paused.ms = st.deadline - now; st.deadline = null; }
 }
 
 export function rematch(st, p) {
   if (st.phase !== 'over' && st.phase !== 'final') fail('The game isn’t over yet.');
   if (p.id !== st.hostId) fail('Only the host can start a new game.');
-  st.phase = 'lobby'; st.table = null; st.deck = []; st.discard = []; st.used = []; st.deadline = null; st.winnerId = null; st.power = null; st.result = null;
+  st.phase = 'lobby'; st.table = null; st.deck = []; st.discard = []; st.used = []; st.deadline = null; st.winnerId = null; st.power = null; st.result = null; st.votes = {}; st.paused = null;
   for (const x of st.players) { x.hand = []; x.ready = x.id === st.hostId; }
   emit(st, { kind: 'lobby', text: 'Back in the lobby for a rematch.' });
 }
@@ -1753,7 +1780,8 @@ export function viewFor(st, pid, now = Date.now()) {
     cur: st.players[st.cur] ? st.players[st.cur].id : null,
     table: st.table, power: st.power || null, icp: st.icp || null, deckCount: st.deck.length, usedCount: st.used.length,
     history: st.history.slice(0, 40), event: st.event, winnerId: st.winnerId,
-    remainingMs: st.deadline ? Math.max(0, st.deadline - now) : null,
+    votes: st.votes || {}, paused: st.paused ? { by: st.paused.by } : null,
+    remainingMs: st.paused ? st.paused.ms : st.deadline ? Math.max(0, st.deadline - now) : null,
     totalMs: st.phase === 'opening' ? OPENING_MS : st.settings.turnSecs * 1000,
     hand: me ? me.hand : [],
     result: st.result || null, board: leaderboard(st), gamesPlayed: st.gamesPlayed || 0,

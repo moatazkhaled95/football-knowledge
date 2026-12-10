@@ -10,7 +10,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Anton&family=Barlow:wght@400;500;600;700&family=Barlow+Condensed:wght@500;600;700&display=swap">
-<link rel="stylesheet" href="style.css?v=4">
+<link rel="stylesheet" href="style.css?v=5">
 <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
 </head>
 <body>
@@ -78,7 +78,7 @@
         <span class="label">Time per turn</span>
         <div class="seg" id="timerSeg"></div>
       </div>
-      <p class="hint">Each player gets 7 cards. There are 122 cards in the deck, including 9 power cards. Players say their footballer out loud, and the room creator ticks ✓ or ✗ beside their name.</p>
+      <p class="hint">Each player gets 7 cards. There are 122 cards in the deck, including 9 power cards. After each answer, the other players vote ✓ or ✗.</p>
       <button class="link" type="button" data-open-rules>Read the rules</button>
     </section>
     <section class="panel" id="lobbyBoardPanel" hidden>
@@ -95,6 +95,7 @@
       <header class="topbar">
         <div class="tb-left"><span class="tag" id="gCode"></span><button class="link" type="button" data-open-rules>Rules</button></div>
         <div class="clock" id="clock" role="timer" aria-live="off"><div class="secs" id="secs">–</div></div>
+        <button class="pause-btn" type="button" id="pauseBtn" hidden></button>
       </header>
       <p class="banner" id="banner"></p>
 
@@ -183,10 +184,11 @@
     <ol>
       <li><b>Seats.</b> In the lobby everyone picks a seat at the table. Turns go round the table in seat order.</li>
       <li><b>Setup.</b> Everyone gets 7 cards. One card from each category is turned face up: <b>Played In</b>, <b>Position</b> and <b>Nationality</b>. The fourth spot on the table is for power cards only.</li>
-      <li><b>Answers are said out loud.</b> Nobody types. The room creator listens and ticks <b>✓</b> (right) or <b>✗</b> (wrong) beside the player's name.</li>
+      <li><b>Voting.</b> Nobody types. Everyone except the player answering votes <b>✓</b> (right) or <b>✗</b> (wrong) under their name. More than half of the votes decides. On a tie the votes are cleared: talk it over and vote again. The game waits until the vote is decided.</li>
+      <li><b>Pause.</b> Anyone can pause the game with the button under the clock, and anyone can resume it.</li>
       <li><b>Kick-off.</b> A random player is picked to start. They play the first card.</li>
       <li><b>Your turn.</b> Play one card from your hand onto the slot of its own category. It replaces the card there. Then say a footballer who fits all three cards on the table.</li>
-      <li><b>Penalties.</b> You don't play a card in time, or you pass instead of playing a card: draw 1. Once you've played a card you can't pass: the room creator must tick ✓ or ✗. If the timer runs out after you played a card, the room creator decides: ✓ right, ✗ wrong, or no answer (draw 1). Wrong answer, or a footballer already used this game: draw 2.</li>
+      <li><b>Penalties.</b> You don't play a card in time, or you pass instead of playing a card: draw 1. Once you've played a card you can't pass: the others vote. Wrong answer, no answer, or a footballer already used this game: vote ✗ and the player draws 2.</li>
       <li><b>Winning.</b> Play your last card and name a correct footballer to win. You can also win with a power card (see below).</li>
       <li><b>Points.</b> When someone wins, everyone else is placed by how many cards they have left (same cards, same place). Points per place: 1st 10, 2nd 7, 3rd 5, 4th 3, 5th 2, 6th 1, 7th and 8th 0. Points add up over the session's games until the room creator ends the session.</li>
     </ol>
@@ -194,7 +196,7 @@
     <ul>
       <li><b>Yellow Card:</b> play it on your turn instead of a normal card. The next player draws 2. Your turn ends without naming a footballer.</li>
       <li><b>Red Card:</b> the same, but the next player draws 3.</li>
-      <li><b>Intercept:</b> play it during someone else's turn, before the room creator ticks their answer. You take over their turn: play a card and name a footballer instead of them. If they already played a card, it goes back to their hand and the table is put back as it was (no penalty for them). Play continues from you. After an Intercept you can't play a power card in that turn, and any miss (wrong, no answer, pass or time out) draws 3. If you have no normal card to put down, name a footballer for the table as it is.</li>
+      <li><b>Intercept:</b> play it during someone else's turn, before the vote on their answer is decided. You take over their turn: play a card and name a footballer instead of them. If they already played a card, it goes back to their hand and the table is put back as it was (no penalty for them). Play continues from you. After an Intercept you can't play a power card in that turn, and any miss (wrong or no answer, pass or time out) draws 3. If you have no normal card to put down, name a footballer for the table as it is.</li>
       <li><b>Winning with a power card:</b> if a Yellow or Red Card is your last card, play it on your turn: the next player draws and you win. If Intercept is your last card, take someone's turn and name a footballer who fits the three cards on the table: ✓ you win; wrong or no answer, you draw 3.</li>
     </ul>
     <h3>What the cards mean</h3>
@@ -215,6 +217,6 @@
   </form>
 </dialog>
 
-<script type="module" src="app.js?v=4"></script>
+<script type="module" src="app.js?v=5"></script>
 </body>
 </html>

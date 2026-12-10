@@ -86,15 +86,18 @@ try {
   if (handA.length !== 7) throw new Error('hand size ' + handA.length);
   step('Anna sees exactly her own 7 cards');
 
-  // the host ticks ✓ / ✗ beside the answering player's name
+  // the other players vote ✓ / ✗ under the answering player's name until it is decided
   async function verdict(pid, v) {
-    const sel = `.jb[data-judge="${v}"][data-pid="${pid}"]`;
-    await host.waitForSelector(sel, { timeout: 15000 });
-    await host.click(sel);
+    const s0 = await hostState();
+    for (const voter of s0.players.filter(x => x.id !== pid)) {
+      const s = await hostState();
+      if (s.phase === 'over' || s.phase === 'play') break;
+      const sel = `.jb[data-vote="${v}"][data-pid="${pid}"]:not([disabled])`;
+      await pages[voter.name].waitForSelector(sel, { timeout: 15000 });
+      await pages[voter.name].$eval(sel, el => el.click());
+      await sleep(300);
+    }
   }
-  const ids = Object.fromEntries(st.players.map(p => [p.name, p.id]));
-  // guests never get judge buttons
-  if (await a.$('.jb') || await b.$('.jb')) throw new Error('guest sees judge buttons');
   // power info popup
   await a.click('.pslot .ibtn');
   await a.waitForSelector('#info[open]', { timeout: 5000 });
@@ -130,7 +133,7 @@ try {
   await waitText(b, '#banner', starter === 'Ben' ? "t.startsWith('Your turn')" : `t.includes('${starter}')`);
   step(`${starter} was picked at random to start; Ben's screen agrees`);
 
-  let turns = 0, didLate = false, didWrong = false, didRefresh = false, didHostReload = false, didIntercept = false, didRef = false;
+  let turns = 0, didLate = false, didWrong = false, didRefresh = false, didHostReload = false, didIntercept = false, didRef = false, didPause = false;
   while (turns < 90) {
     st = await hostState();
     if (st.phase === 'over') break;
@@ -167,12 +170,23 @@ try {
       step(`${cur.name} pressed “${label}”: ${target.name} drew ${n}`);
       didRef = true; turns++; continue;
     }
-    // judge buttons sit beside the current player all turn; ✓/✗ disabled until a card is played
-    if (turns === 1) {
-      await host.waitForSelector(`.jb.none[data-pid="${cur.id}"]`, { timeout: 15000 });
-      const dis = await host.$$eval(`.jb[data-pid="${cur.id}"]`, bs => bs.map(b => b.disabled));
-      if (JSON.stringify(dis) !== '[true,true,false]' || (await host.$$('.game-ring .seat .judge')).length !== 3) throw new Error('judge buttons before card: ' + dis);
-      step('✓ ✗ No answer shown beside ' + cur.name + ' before their card (✓ ✗ greyed out)');
+    // everyone else has ✓ ✗ under the names, greyed out until a card is played; the current player has none
+    if (turns >= 1 && !didPause) {
+      didPause = true;
+      const other = Object.entries(pages).find(([n]) => n !== cur.name)[1];
+      await other.waitForSelector(`.jb[data-pid="${cur.id}"]`, { timeout: 15000 });
+      const dis = await other.$$eval(`.jb[data-pid="${cur.id}"]`, bs => bs.map(b => b.disabled));
+      if (JSON.stringify(dis) !== '[true,true]') throw new Error('vote buttons before card: ' + dis);
+      if (await page.$('.jb')) throw new Error('current player sees vote buttons');
+      // anyone can pause, anyone can resume
+      await other.click('#pauseBtn');
+      await waitText(page, '#banner', "t.startsWith('Paused')");
+      const t0 = await page.$eval('#secs', e => e.textContent); await sleep(1500);
+      if (t0 !== await page.$eval('#secs', e => e.textContent)) throw new Error('clock moved while paused');
+      await a.screenshot({ path: 'shot-mobile-paused.png' });
+      await page.click('#pauseBtn');
+      await waitText(other, '#banner', "!t.startsWith('Paused')");
+      step('vote buttons greyed before the card, hidden for ' + cur.name + '; pause and resume work');
     }
     // choose a card that keeps the table solvable
     let pick = null, f = null;
@@ -216,7 +230,7 @@ try {
       step(`${late.name} pressed “${label}” after ${cur.name} played ${G.cardName(pick)}: card back in ${cur.name}'s hand, table restored`);
       didLate = true; await sleep(400); continue;
     }
-    if (turns === 2) { await host.screenshot({ path: 'shot-host-judge.png' }); await a.screenshot({ path: 'shot-mobile-game.png', fullPage: true }); }
+    if (turns === 2) { await sleep(500); await host.screenshot({ path: 'shot-host-judge.png' }); await a.screenshot({ path: 'shot-mobile-game.png', fullPage: true }); }
     const before = cur.hand.length - 1;
     if (!didWrong && cur.name === 'Ben') {
       await verdict(cur.id, 'wrong');

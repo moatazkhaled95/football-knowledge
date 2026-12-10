@@ -1,7 +1,7 @@
 // Football Knowledge — UI + peer-to-peer networking.
 // The room creator's browser is the "host": it holds the full game state and runs the rules (core.js).
 // Everyone else connects to it over WebRTC (PeerJS) and only ever receives their own view.
-import * as G from './core.js?v=4';
+import * as G from './core.js?v=5';
 
 const PREFIX = 'fk-knowledge-v1-';
 const $ = s => document.querySelector(s);
@@ -158,7 +158,12 @@ function applyAct(p, msg) {
   switch (msg.a) {
     case 'ready': G.setReady(st, p, !!msg.v); break;
     case 'sit': G.sit(st, p, msg.seat); break;
-    case 'judge': G.judge(st, p, String(msg.pid), String(msg.v), now); break;
+    case 'vote': {
+      // a vote only counts for the player it was cast on, not whoever has the turn by the time it arrives
+      if (st.players[st.cur]?.id !== msg.pid) throw new G.GameError('That turn is already over.');
+      G.vote(st, p, String(msg.v), now); break;
+    }
+    case 'pause': G.setPaused(st, p, !!msg.v, now); break;
     case 'settings': G.setSettings(st, p, msg.v || {}); break;
     case 'start': G.start(st, p, now); break;
     case 'play': G.play(st, p, String(msg.card), now); break;
@@ -285,7 +290,7 @@ function applyView(v) {
   if (v.phase === 'lobby') renderLobby(); else renderGame();
   if (v.event && v.event.seq !== lastSeq) {
     const first = lastSeq === 0; lastSeq = v.event.seq;
-    const mineAlready = v.event.pid === myPid && ['intercept', 'yellow', 'red', 'pass'].includes(v.event.kind);
+    const mineAlready = v.event.pid === myPid && ['intercept', 'yellow', 'red', 'pass', 'pause'].includes(v.event.kind);
     if (!first && v.event.kind !== 'played' && !mineAlready) toast(v.event.text, v.event.bad ? 'bad' : v.event.kind === 'correct' || v.event.kind === 'win' ? 'good' : '');
   }
   if (v.phase !== lastPhase) {
@@ -358,18 +363,23 @@ function seatsHTML(v) {
   for (const p of v.players) {
     const turn = p.id === v.cur && ['play', 'answer', 'judge'].includes(v.phase);
     const n = esc(p.name);
-    // the room creator has ✓ ✗ under every name; they light up for whoever can be judged right now
+    // everyone but the answering player votes: ✓ ✗ sit under every name and light up under whoever is answering
     let judge = '';
-    if (isHost) {
-      const opening = v.phase === 'opening';
-      const played = opening || (turn && v.phase !== 'play');
-      const btn = (verdict, cls, face, on, title) => `<button type="button" class="jb ${cls}" data-judge="${verdict}" data-pid="${esc(p.id)}" aria-label="${n}: ${title}" title="${title}" ${on ? '' : 'disabled'}>${face}</button>`;
-      judge = `<span class="judge">${btn('right', 'ok', '✓', played, 'Right')}${btn('wrong', 'bad', '✗', played, opening ? 'Wrong: keep trying' : `Wrong: draws ${v.icp === p.id ? 3 : 2}`)}${btn('none', 'none', 'No answer', turn, `No answer: draws ${v.icp === p.id ? 3 : 1}`)}</span>`;
+    if (v.phase !== 'over' && v.phase !== 'final') {
+      const open = turn && v.phase !== 'play' && !v.paused;
+      const cast = Object.values(v.votes);
+      const count = verdict => (turn && v.phase !== 'play' ? cast.filter(x => x === verdict).length : 0);
+      const btn = (verdict, cls, face, title) => `<button type="button" class="jb ${cls}" data-vote="${verdict}" data-pid="${esc(p.id)}" aria-label="${n}: ${title}" title="${title}" aria-pressed="${turn && v.votes[myPid] === verdict}" ${open ? '' : 'disabled'}>${face}${count(verdict) ? ` ${count(verdict)}` : ''}</button>`;
+      if (v.cur !== myPid) judge = `<span class="judge">${btn('right', 'ok', '✓', 'Right')}${btn('wrong', 'bad', '✗', `Wrong: draws ${v.icp === p.id ? 3 : 2}`)}</span>`;
+      // the answering player gets no buttons, only the running count under their own name
+      else judge = `<span class="judge tally">${turn && v.phase !== 'play' ? `<b class="ok">✓ ${count('right')}</b><b class="bad">✗ ${count('wrong')}</b>` : ''}</span>`;
     }
+    const voted = v.votes[p.id];
     const sub = turn ? (v.phase === 'play' ? 'choosing a card' : v.phase === 'answer' ? 'answering…' : 'time’s up')
+      : voted ? `voted ${voted === 'right' ? '✓' : '✗'}`
       : [p.id === v.hostId ? 'host' : '', p.online ? '' : 'offline'].filter(Boolean).join(' · ');
     const kick = isHost && p.id !== myPid ? `<button type="button" class="kick" data-kick="${esc(p.id)}" aria-label="Remove ${n}" title="Remove ${n}">×</button>` : '';
-    html += `<div class="seat player${isHost ? ' judging' : ''}${turn ? ' turn' : ''}${p.online ? '' : ' offline'}${p.id === myPid ? ' me' : ''}" style="${seatPos(p.seat, total).replace(/left:([^;]+);/, 'left:clamp(calc(var(--sw) / 2 - 10px),$1,calc(100% - var(--sw) / 2 + 10px));')}">
+    html += `<div class="seat player judging${turn ? ' turn' : ''}${p.online ? '' : ' offline'}${p.id === myPid ? ' me' : ''}" style="${seatPos(p.seat, total).replace(/left:([^;]+);/, 'left:clamp(calc(var(--sw) / 2 - 10px),$1,calc(100% - var(--sw) / 2 + 10px));')}">
       <div class="chip"><span class="mini" title="${p.count} card${p.count === 1 ? '' : 's'}">${p.count}</span><span class="nm">${n}</span></div>
       <span class="sub">${esc(sub) || '&nbsp;'}</span>${judge}${kick}
     </div>`;
@@ -380,20 +390,26 @@ function seatsHTML(v) {
 function renderGame() {
   show('game');
   const v = view, isMyTurn = v.cur === myPid, isHost = v.hostId === myPid;
-  const hostName = nameOf(v.hostId), curName = nameOf(v.cur);
+  const curName = nameOf(v.cur);
   $('#gCode').textContent = 'Room ' + v.code;
   $('#seats').innerHTML = seatsHTML(v);
   // banner
   let banner = '';
-  if (v.phase === 'opening') banner = isHost ? '<b>Kick-off:</b> everyone says a footballer who fits all three cards. Tap <b>✓</b> beside whoever got it right first, or <b>✗</b> to say “not right, keep trying”.'
-    : `<b>Kick-off:</b> say a footballer who fits all three cards out loud. First right answer starts. <b>${esc(hostName)}</b> judges.`;
-  else if (v.phase === 'play') banner = isMyTurn ? '<b>Your turn:</b> play a card onto its matching slot.' : `Waiting for <b>${esc(curName)}</b> to play a card…`;
-  else if (v.phase === 'answer') banner = isHost ? (isMyTurn ? '<b>Your turn:</b> say your footballer, then tick yourself <b>✓</b> or <b>✗</b>.' : `<b>${esc(curName)}</b> is answering. Tick <b>✓</b> or <b>✗</b> beside their name.`)
-    : isMyTurn ? `<b>Your turn:</b> say a footballer out loud. <b>${esc(hostName)}</b> will tick ✓ or ✗.` : `<b>${esc(curName)}</b> is answering… <b>${esc(hostName)}</b> judges.`;
-  else if (v.phase === 'judge') banner = isHost ? `<b>Time’s up for ${esc(curName)}.</b> Tick ✓ right, ✗ wrong (draws 2) or No answer (draws 1).`
-    : `<b>Time’s up for ${esc(curName)}.</b> Waiting for ${esc(hostName)} to decide.`;
+  const voting = v.phase === 'answer' || v.phase === 'judge';
+  if (v.phase === 'play') banner = isMyTurn ? '<b>Your turn:</b> play a card onto its matching slot.' : `Waiting for <b>${esc(curName)}</b> to play a card…`;
+  else if (voting) {
+    const late = v.phase === 'judge' ? '<b>Time’s up.</b> ' : '';
+    banner = late + (isMyTurn ? '<b>Your turn:</b> the others are voting on your answer.'
+      : v.votes[myPid] ? 'Vote sent. Waiting for the others… You can still change it.'
+      : `Is <b>${esc(curName)}</b> right? Vote <b>✓</b> or <b>✗</b> under their name.`);
+    if (v.icp === v.cur) banner = `<b>Intercept!</b> ${isMyTurn ? 'Your answer must fit' : esc(curName) + ' must name a footballer who fits'} the table. <b>✓</b> ${v.players.find(p => p.id === v.cur).count ? 'carries on' : 'wins'}, <b>✗</b> draws 3.`;
+  }
   else if (v.phase === 'over') banner = `<b>${esc(nameOf(v.winnerId))}</b> wins!`;
-  if (v.icp && v.icp === v.cur && ['answer', 'judge'].includes(v.phase)) banner = `<b>Intercept!</b> ${isMyTurn ? 'Name' : esc(curName) + ' must name'} a footballer who fits the table. <b>✓</b> ${v.players.find(p => p.id === v.cur).count ? 'carries on' : 'wins'}, a miss or no answer draws 3.${isHost ? ' You judge.' : ''}`;
+  if (v.paused) banner = `<b>Paused</b> by ${v.paused.by === myPid ? 'you' : esc(nameOf(v.paused.by))}. Press Resume to carry on.`;
+  const pause = $('#pauseBtn');
+  pause.hidden = !['play', 'answer', 'judge'].includes(v.phase);
+  pause.textContent = v.paused ? '▶ Resume' : '❚❚ Pause';
+  pause.classList.toggle('paused', !!v.paused);
   $('#banner').innerHTML = banner;
   // table: 3 category slots + the power spot
   if (selected && (!usable(selected) || !v.hand.includes(selected))) selected = null;
@@ -441,9 +457,10 @@ function renderGame() {
     : v.phase === 'play' && isMyTurn ? 'Pick a card to play.'
     : interceptCard ? `You can intercept ${curName} right now.` : '';
   if (!selected && v.icp === myPid && v.phase === 'play') $('#handHint').textContent = 'Put down a normal card. Power cards are locked, and a miss draws 3.';
+  if (v.paused) $('#handHint').textContent = '';
   $('#giveUp').textContent = `Don’t play: pass (draw ${v.icp === myPid ? 3 : 1})`;
   $('#unpick').hidden = !selected;
-  $('#giveUp').hidden = !(isMyTurn && v.phase === 'play'); // no passing after playing a card
+  $('#giveUp').hidden = !(isMyTurn && v.phase === 'play' && !v.paused); // no passing after playing a card
   // history
   $('#history').innerHTML = v.history.length ? v.history.map(h => {
     const combo = h.table ? CAT_ORDER.map(c => G.cardName(h.table[c])).join(' · ') : '';
@@ -543,6 +560,7 @@ function tickClock() {
   const clock = $('#clock'), secs = $('#secs');
   const set = (frac, text, cls = '') => { clock.style.setProperty('--p', frac); clock.className = 'clock' + cls; secs.textContent = text; };
   if (view.phase === 'judge') return set(0, '0', ' danger');
+  if (view.paused) return set(Math.min(1, view.remainingMs / view.totalMs), Math.ceil(view.remainingMs / 1000));
   if (view.remainingMs == null || view.phase === 'over') return set(0, '–');
   const left = Math.max(0, view.remainingMs - (performance.now() - viewAt));
   set(Math.min(1, left / view.totalMs), Math.ceil(left / 1000), left <= 5000 ? ' danger' : left <= 10000 ? ' warn' : '');
@@ -556,7 +574,8 @@ document.addEventListener('click', async e => {
   if (t.matches('[data-open-rules]')) { $('#rules').showModal(); return; }
   if (t.dataset.info) { openInfo(t.dataset.info); return; }
   if (t.dataset.sit) { doAct('sit', { seat: +t.dataset.sit }); return; }
-  if (t.dataset.judge) { doAct('judge', { pid: t.dataset.pid, v: t.dataset.judge }); return; }
+  if (t.dataset.vote) { doAct('vote', { pid: t.dataset.pid, v: t.dataset.vote }); return; }
+  if (t.id === 'pauseBtn') { doAct('pause', { v: !view.paused }); return; }
   if (t.id === 'copyLink') {
     const v = $('#inviteLink').value;
     try { await navigator.clipboard.writeText(v); t.textContent = 'Copied'; setTimeout(() => (t.textContent = 'Copy'), 1500); }
@@ -589,7 +608,7 @@ document.addEventListener('click', async e => {
 });
 // can this card be played by me right now?
 function usable(id) {
-  if (!view || !id) return false;
+  if (!view || !id || view.paused) return false;
   const v = view, mine = v.cur === myPid;
   if (G.cardCat(id) !== 'pow') return v.phase === 'play' && mine;
   if (v.icp === myPid) return false; // no power cards on a turn taken with Intercept
@@ -603,8 +622,8 @@ async function playSelected() {
   const k = G.cardKey(card);
   if (k === 'I' && bare) feedback(`You intercepted! Name a footballer who fits the table${last ? ' to win' : ''}. Miss and you draw 3.`, 'good');
   else if (last && G.cardCat(card) === 'pow') feedback('You won with your last card!', 'good');
-  else if (G.cardCat(card) !== 'pow') feedback(`You played ${G.cardName(card)}. Now say a footballer out loud.`, 'info');
-  else if (k === 'I') feedback('You intercepted! Put down a normal card, then say a footballer. Miss and you draw 3.', 'good');
+  else if (G.cardCat(card) !== 'pow') feedback(`You played ${G.cardName(card)}.`, 'info');
+  else if (k === 'I') feedback('You intercepted! Put down a normal card. Miss and you draw 3.', 'good');
   else feedback(`You played a ${G.cardName(card).toLowerCase()}. Your turn is over.`, 'info');
 }
 let onYes = null;

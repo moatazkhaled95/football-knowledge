@@ -1,6 +1,6 @@
 # Football Knowledge
 
-An online football card game for 2–8 friends. Play a card onto the table (Played In, Position or Nationality), then name a footballer who fits all three cards. Wrong answer: draw 2. No answer: draw 1. First to empty their hand wins.
+An online football card game for 2–8 friends. Play a card onto the table (Played In, Position or Nationality), then name a footballer who fits all three cards. The other players vote on each answer. Wrong or no answer: draw 2. No card played in time: draw 1. First to empty their hand wins.
 
 **Play:** https://moatazkhaled95.github.io/football-knowledge/
 
