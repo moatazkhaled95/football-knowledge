@@ -1,7 +1,7 @@
 // Football Knowledge — UI + peer-to-peer networking.
 // The room creator's browser is the "host": it holds the full game state and runs the rules (core.js).
 // Everyone else connects to it over WebRTC (PeerJS) and only ever receives their own view.
-import * as G from './core.js?v=5';
+import * as G from './core.js?v=6';
 
 const PREFIX = 'fk-knowledge-v1-';
 const $ = s => document.querySelector(s);
@@ -363,16 +363,21 @@ function seatsHTML(v) {
   for (const p of v.players) {
     const turn = p.id === v.cur && ['play', 'answer', 'judge'].includes(v.phase);
     const n = esc(p.name);
-    // everyone but the answering player votes: ✓ ✗ sit under every name and light up under whoever is answering
+    // ✓ ✗ show only under the player who is answering, once their card is down; that player just sees the count.
+    // Every other box keeps an empty row so the boxes stay the same size.
     let judge = '';
     if (v.phase !== 'over' && v.phase !== 'final') {
-      const open = turn && v.phase !== 'play' && !v.paused;
-      const cast = Object.values(v.votes);
-      const count = verdict => (turn && v.phase !== 'play' ? cast.filter(x => x === verdict).length : 0);
-      const btn = (verdict, cls, face, title) => `<button type="button" class="jb ${cls}" data-vote="${verdict}" data-pid="${esc(p.id)}" aria-label="${n}: ${title}" title="${title}" aria-pressed="${turn && v.votes[myPid] === verdict}" ${open ? '' : 'disabled'}>${face}${count(verdict) ? ` ${count(verdict)}` : ''}</button>`;
-      if (v.cur !== myPid) judge = `<span class="judge">${btn('right', 'ok', '✓', 'Right')}${btn('wrong', 'bad', '✗', `Wrong: draws ${v.icp === p.id ? 3 : 2}`)}</span>`;
-      // the answering player gets no buttons, only the running count under their own name
-      else judge = `<span class="judge tally">${turn && v.phase !== 'play' ? `<b class="ok">✓ ${count('right')}</b><b class="bad">✗ ${count('wrong')}</b>` : ''}</span>`;
+      let inner = '', cls = ' tally';
+      if (turn && v.phase !== 'play') {
+        const count = verdict => Object.values(v.votes).filter(x => x === verdict).length;
+        if (p.id === myPid) inner = `<b class="ok">✓ ${count('right')}</b><b class="bad">✗ ${count('wrong')}</b>`;
+        else {
+          const btn = (verdict, c, face, title) => `<button type="button" class="jb ${c}" data-vote="${verdict}" data-pid="${esc(p.id)}" aria-label="${n}: ${title}" title="${title}" aria-pressed="${v.votes[myPid] === verdict}" ${v.paused ? 'disabled' : ''}>${face}${count(verdict) ? ` ${count(verdict)}` : ''}</button>`;
+          inner = btn('right', 'ok', '✓', 'Right') + btn('wrong', 'bad', '✗', `Wrong: draws ${v.icp === p.id ? 3 : 2}`);
+          cls = '';
+        }
+      }
+      judge = `<span class="judge${cls}">${inner}</span>`;
     }
     const voted = v.votes[p.id];
     const sub = turn ? (v.phase === 'play' ? 'choosing a card' : v.phase === 'answer' ? 'answering…' : 'time’s up')

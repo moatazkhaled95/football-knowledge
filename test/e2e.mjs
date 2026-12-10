@@ -170,14 +170,12 @@ try {
       step(`${cur.name} pressed “${label}”: ${target.name} drew ${n}`);
       didRef = true; turns++; continue;
     }
-    // everyone else has ✓ ✗ under the names, greyed out until a card is played; the current player has none
+    // no ✓ ✗ anywhere until a card is played
     if (turns >= 1 && !didPause) {
       didPause = true;
       const other = Object.entries(pages).find(([n]) => n !== cur.name)[1];
-      await other.waitForSelector(`.jb[data-pid="${cur.id}"]`, { timeout: 15000 });
-      const dis = await other.$$eval(`.jb[data-pid="${cur.id}"]`, bs => bs.map(b => b.disabled));
-      if (JSON.stringify(dis) !== '[true,true]') throw new Error('vote buttons before card: ' + dis);
-      if (await page.$('.jb')) throw new Error('current player sees vote buttons');
+      await sleep(500);
+      if (await other.$('.jb') || await page.$('.jb')) throw new Error('vote buttons shown before a card is played');
       // anyone can pause, anyone can resume
       await other.click('#pauseBtn');
       await waitText(page, '#banner', "t.startsWith('Paused')");
@@ -186,7 +184,7 @@ try {
       await a.screenshot({ path: 'shot-mobile-paused.png' });
       await page.click('#pauseBtn');
       await waitText(other, '#banner', "!t.startsWith('Paused')");
-      step('vote buttons greyed before the card, hidden for ' + cur.name + '; pause and resume work');
+      step('no vote buttons before the card; pause and resume work');
     }
     // choose a card that keeps the table solvable
     let pick = null, f = null;
@@ -231,6 +229,12 @@ try {
       didLate = true; await sleep(400); continue;
     }
     if (turns === 2) { await sleep(500); await host.screenshot({ path: 'shot-host-judge.png' }); await a.screenshot({ path: 'shot-mobile-game.png', fullPage: true }); }
+    // only the answering player's box has ✓ ✗, and that player doesn't see them
+    for (const [n, pg] of Object.entries(pages)) {
+      if (n !== cur.name) await pg.waitForSelector(`.jb[data-pid="${cur.id}"]`, { timeout: 15000 });
+      const shown = await pg.$$eval('.jb', bs => bs.map(b => b.dataset.pid));
+      if (n === cur.name ? shown.length : shown.length !== 2 || shown.some(id => id !== cur.id)) throw new Error(`wrong vote buttons for ${n}: ${shown}`);
+    }
     const before = cur.hand.length - 1;
     if (!didWrong && cur.name === 'Ben') {
       await verdict(cur.id, 'wrong');
