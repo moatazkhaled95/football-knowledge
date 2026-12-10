@@ -317,7 +317,7 @@ try {
   await b.$eval('#season button[value=close]', el => el.click());
   step('season table: ' + season.join(' | '));
   // every sound plays without errors, and mute is remembered
-  await a.evaluate(async () => { const s = await import('./sound.js?v=13'); s.unlock(); for (const n of ['whistle', 'cheer', 'boo', 'tick', 'fulltime']) s.play(n); });
+  await a.evaluate(async () => { const s = await import('./sound.js?v=14'); s.unlock(); for (const n of ['whistle', 'cheer', 'boo', 'tick', 'fulltime']) s.play(n); });
   await a.$eval('#game [data-mute]', el => el.click());
   if (await a.evaluate(() => localStorage.getItem('fk_muted')) !== '1') throw new Error('mute not saved');
   step('sounds play, mute works');

@@ -1,8 +1,8 @@
 // Football Knowledge — UI + peer-to-peer networking.
 // The room creator's browser is the "host": it holds the full game state and runs the rules (core.js).
 // Everyone else connects to it over WebRTC (PeerJS) and only ever receives their own view.
-import * as G from './core.js?v=13';
-import * as sound from './sound.js?v=13';
+import * as G from './core.js?v=14';
+import * as sound from './sound.js?v=14';
 
 const SEASON_KEY = 'fk_season';
 const PREFIX = 'fk-knowledge-v1-';

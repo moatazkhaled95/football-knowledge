@@ -31,20 +31,47 @@ function tone(type, from, to, at, length, peak, wobble = 0) {
   }
   o.connect(g); o.start(at); o.stop(at + length);
 }
-function crowdNoise(at, length, freq, peak) {
-  const buf = ctx.createBuffer(1, Math.ceil(ctx.sampleRate * length), ctx.sampleRate);
-  const data = buf.getChannelData(0);
-  for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1;
-  const src = ctx.createBufferSource(), filter = ctx.createBiquadFilter(), g = envelope(at, length, peak, length * 0.3);
-  src.buffer = buf; filter.type = 'bandpass'; filter.frequency.value = freq; filter.Q.value = 0.8;
-  src.connect(filter); filter.connect(g); src.start(at);
+const between = (a, b) => a + Math.random() * (b - a);
+// A crowd is lots of people, each a little different: every voice has its own pitch, wobble and start,
+// shaped by the two resonances that make a vowel sound like a human mouth.
+function crowd(at, length, { voices, pitch, glide, vowel, level, hold = 0 }) {
+  const out = ctx.createGain(), soften = ctx.createBiquadFilter();
+  out.gain.value = level; soften.type = 'lowpass'; soften.frequency.value = 1600;
+  out.connect(soften); soften.connect(ctx.destination);
+  const mouths = vowel.map(([freq, q, gain]) => {
+    const f = ctx.createBiquadFilter(), g = ctx.createGain();
+    f.type = 'bandpass'; f.frequency.value = freq; f.Q.value = q; g.gain.value = gain;
+    f.connect(g); g.connect(out);
+    return f;
+  });
+  for (let v = 0; v < voices; v++) {
+    const start = at + between(0, 0.25), len = length * between(0.65, 1);
+    const o = ctx.createOscillator(), g = ctx.createGain(), wobble = ctx.createOscillator(), depth = ctx.createGain();
+    const f = between(...pitch);
+    o.type = 'sawtooth';
+    o.frequency.setValueAtTime(f, start);
+    o.frequency.linearRampToValueAtTime(f * glide * between(0.94, 1.06), start + len);
+    wobble.frequency.value = between(4, 7); depth.gain.value = f * between(0.015, 0.04);
+    wobble.connect(depth); depth.connect(o.frequency);
+    g.gain.setValueAtTime(0.0001, start);
+    const loud = between(0.5, 1) / voices;
+    g.gain.exponentialRampToValueAtTime(loud, start + between(0.1, 0.35));
+    if (hold) g.gain.setValueAtTime(loud, start + len * hold); // keep it going before it dies away
+    g.gain.exponentialRampToValueAtTime(0.0001, start + len);
+    o.connect(g); for (const m of mouths) g.connect(m);
+    o.start(start); o.stop(start + len); wobble.start(start); wobble.stop(start + len);
+  }
 }
+const cheering = (at, length) => {
+  crowd(at, length, { voices: 45, pitch: [220, 520], glide: 1.15, vowel: [[750, 4, 1], [1150, 5, 0.6]], level: 5 });
+};
+const booing = (at, length) => crowd(at, length, { voices: 35, pitch: [95, 210], glide: 0.85, vowel: [[320, 5, 1], [750, 7, 0.6]], level: 9, hold: 0.7 });
 
 const SOUNDS = {
   whistle: t => tone('square', 2300, 2300, t, 0.45, 0.07, 28),
-  fulltime: t => { for (const [d, len] of [[0, 0.25], [0.35, 0.25], [0.7, 0.8]]) tone('square', 2300, 2300, t + d, len, 0.07, 28); crowdNoise(t + 0.9, 2.2, 1100, 0.3); },
-  cheer: t => { crowdNoise(t, 1.6, 1100, 0.35); crowdNoise(t + 0.1, 1.4, 2400, 0.12); [523, 659, 784].forEach((f, i) => tone('triangle', f, f, t + i * 0.09, 0.3, 0.08)); },
-  boo: t => { for (const f of [175, 185, 139]) tone('sawtooth', f, f * 0.7, t, 1.1, 0.06); crowdNoise(t, 1.1, 300, 0.25); },
+  fulltime: t => { for (const [d, len] of [[0, 0.25], [0.35, 0.25], [0.7, 0.8]]) tone('square', 2300, 2300, t + d, len, 0.07, 28); cheering(t + 0.9, 2.8); },
+  cheer: t => cheering(t, 1.8),
+  boo: t => booing(t, 3),
   tick: t => tone('square', 1000, 900, t, 0.07, 0.06),
 };
 export function play(name) {
