@@ -74,9 +74,21 @@ for (let g = 0; g < 300; g++) {
       for (const c of interceptor.hand) if (G.cardCat(c) === 'pow') expectFail(() => G.play(st, interceptor, c, now));
       if (!normal) rule(st, 'right', now);
       stats.intercept++;
+    } else if (st.icp !== p.id && p.hand.length > 1 && card(p, 'S') && roll < 0.6) { // Switch Play flips the direction and moves on
+      const dir0 = st.dir, i0 = st.cur;
+      G.play(st, p, card(p, 'S'), now);
+      if (st.dir !== -dir0 || (st.phase !== 'over' && st.cur !== (i0 + st.dir + st.players.length) % st.players.length)) throw new Error('switch play');
+      stats.switch = (stats.switch || 0) + 1;
+    } else if (st.icp !== p.id && p.hand.length > 1 && card(p, 'X') && !st.extraUsed && st.phase === 'play' && roll < 0.7) { // Extra Time: +15 s, the turn goes on
+      const d0 = st.deadline;
+      G.play(st, p, card(p, 'X'), now);
+      if (st.deadline !== d0 + 15000 || st.phase !== 'play' || st.players[st.cur] !== p) throw new Error('extra time');
+      expectFail(() => G.play(st, p, card(p, 'X') || 'pow.X.99', now)); // once a turn
+      stats.extra = (stats.extra || 0) + 1;
+      continue;
     } else if (st.icp !== p.id && p.hand.length > 1 && (card(p, 'Y') || card(p, 'R')) && roll < 0.5) {
       const c = card(p, 'Y') || card(p, 'R'), n = G.cardKey(c) === 'Y' ? 2 : 3;
-      const target = st.players[(st.cur + 1) % st.players.length], before = target.hand.length;
+      const target = st.players[(st.cur + (st.dir || 1) + st.players.length) % st.players.length], before = target.hand.length;
       G.play(st, p, c, now);
       if (st.phase !== 'over') {
         if (target.hand.length !== before + n) throw new Error('power draw wrong');
@@ -384,4 +396,73 @@ console.log('Spain/CB/ARG:', G.solutions({ ...ex, in: 'in.ES.1' }).map(p => p.na
   if (t.games !== 2 || t.rows.length !== 3 || t.rows[0].points !== 17 || t.rows[1].points !== 17 || t.rows[0].wins !== 1 || t.rows[0].rank !== 1 || t.rows[1].rank !== 1 || t.rows[2].games !== 1) throw new Error('season ' + JSON.stringify(t));
   if (G.seasonTable(null).rows.length) throw new Error('empty season');
   console.log('season table OK');
+}
+
+{ // Switch Play and Extra Time
+  const setup = n => {
+    const { st, player: h } = G.newGame('NEW01', 'H', n);
+    const ps = [h]; for (let i = 1; i < n; i++) ps.push(G.join(st, 'P' + i));
+    ps.forEach((p, i) => { G.sit(st, p, i); G.setReady(st, p, true); });
+    G.start(st, h, 0);
+    return { st, ps };
+  };
+  const power = G.DECK.filter(([c]) => c === 'pow').reduce((s, [, , n]) => s + n, 0);
+  if (power !== 27 || total !== 140) throw new Error('deck counts ' + power + '/' + total);
+
+  { // Switch Play: direction flips, the next turn is on the other side, Yellow follows the new direction
+    const { st, ps } = setup(4); st.cur = 2; ps[2].hand = ['pow.S.1', 'pow.S.2', 'nat.ARG.9'];
+    if (G.viewFor(st, ps[0].id, 0).dir !== 1) throw new Error('starts clockwise');
+    ps[1].hand = ['pow.S.8', 'nat.ARG.8'];
+    expectFail(() => G.play(st, ps[1], 'pow.S.8', 0)); // not their turn
+    G.play(st, ps[2], 'pow.S.1', 0);
+    if (st.dir !== -1 || st.cur !== 1 || st.phase !== 'play' || st.power.card !== 'pow.S.1' || ps[2].hand.length !== 2) throw new Error('switch play');
+    ps[1].hand = ['pow.Y.1', 'nat.ARG.9']; const n0 = ps[0].hand.length;
+    G.play(st, ps[1], 'pow.Y.1', 0);
+    if (ps[0].hand.length !== n0 + 2 || st.cur !== 0) throw new Error('yellow should hit the next player the new way');
+    G.giveUp(st, ps[0], 0);
+    if (st.cur !== 3) throw new Error('going round the other way wraps to the last seat');
+    ps[3].hand = ['pow.S.3', 'nat.ARG.9']; G.play(st, ps[3], 'pow.S.3', 0);
+    if (st.dir !== 1 || st.cur !== 0) throw new Error('switching back');
+  }
+  { // Switch Play can win as the last card, and undo brings the direction back
+    const { st, ps } = setup(3); st.cur = 1; ps[1].hand = ['pow.S.1', 'nat.ARG.9'];
+    G.play(st, ps[1], 'pow.S.1', 0);
+    G.askUndo(st, ps[0], 0); G.voteUndo(st, ps[2], true, 0);
+    if (st.dir !== 1 || st.cur !== 1 || !ps[1].hand.includes('pow.S.1')) throw new Error('undo switch');
+    ps[1].hand = ['pow.S.1']; G.play(st, ps[1], 'pow.S.1', 0);
+    if (st.phase !== 'over' || st.winnerId !== ps[1].id) throw new Error('win with switch play');
+  }
+  { // someone leaves while play is going anticlockwise: the turn goes to the right neighbour
+    for (const [dir, expected] of [[1, 'P3'], [-1, 'P1']]) {
+      const { st, ps } = setup(4); st.cur = 2; st.dir = dir;
+      G.leave(st, ps[2], 0);
+      if (st.players[st.cur].name !== expected) throw new Error('leave going ' + dir + ' -> ' + st.players[st.cur].name);
+    }
+  }
+  { // Extra Time: +15 s before your card, once a turn, never after the card or on an Intercept turn, last card draws 1
+    const { st, ps } = setup(3); st.cur = 0; ps[0].hand = ['pow.X.1', 'pow.X.2', 'nat.ARG.9']; ps[1].hand = ['pow.X.3', 'nat.ARG.8'];
+    expectFail(() => G.play(st, ps[1], 'pow.X.3', 0)); // not their turn
+    const d0 = st.deadline;
+    G.play(st, ps[0], 'pow.X.1', 1000);
+    const v = G.viewFor(st, ps[0].id, 1000);
+    if (st.deadline !== d0 + 15000 || st.phase !== 'play' || st.cur !== 0 || ps[0].hand.length !== 2 || v.totalMs !== st.settings.turnSecs * 1000 + 15000 || !v.extraUsed) throw new Error('extra time');
+    expectFail(() => G.play(st, ps[0], 'pow.X.2', 1000)); // once per turn
+    G.play(st, ps[0], 'nat.ARG.9', 1000);
+    expectFail(() => G.play(st, ps[0], 'pow.X.2', 1000)); // not after the card
+    const t = setup(3); t.st.cur = 1; t.ps[1].hand = ['pow.X.3', 'nat.ARG.8'];
+    G.play(t.st, t.ps[1], 'nat.ARG.8', 0);
+    expectFail(() => G.play(t.st, t.ps[1], 'pow.X.3', 0)); // card already played
+    const u = setup(3); u.st.cur = 1; u.st.icp = u.ps[1].id; u.ps[1].hand = ['pow.X.3', 'nat.ARG.8'];
+    expectFail(() => G.play(u.st, u.ps[1], 'pow.X.3', 0)); // no power cards after an Intercept
+    // last card: no win, draw 1, keep the card, turn moves on
+    const w = setup(3); w.st.cur = 1; w.ps[1].hand = ['pow.X.3'];
+    G.play(w.st, w.ps[1], 'pow.X.3', 0);
+    if (w.st.phase !== 'play' || w.st.cur !== 2 || w.ps[1].hand.length !== 2 || !w.ps[1].hand.includes('pow.X.3') || w.st.discard.includes('pow.X.3')) throw new Error('extra time as the last card');
+    // undo gives the clock back too
+    const z = setup(3); z.st.cur = 0; z.ps[0].hand = ['pow.X.1', 'nat.ARG.9', 'nat.ARG.8'];
+    G.play(z.st, z.ps[0], 'pow.X.1', 0); G.play(z.st, z.ps[0], 'nat.ARG.9', 0);
+    G.askUndo(z.st, z.ps[1], 0); G.voteUndo(z.st, z.ps[2], true, 0);
+    if (!z.st.extraUsed || z.st.phase !== 'play' || z.st.deadline !== 60000) throw new Error('undo keeps the extra time: ' + z.st.deadline);
+  }
+  console.log('switch play + extra time OK');
 }

@@ -19,8 +19,8 @@ export const POSITIONS = {
   RET:'Retired', O30:'Over 30',
 };
 export const SPECIAL_POS = { K:'Captained a club or their national team', W:'In a World Cup-winning squad', E:'In a European Championship-winning squad', A:'In a Copa América-winning squad', L:'Won a top-flight national league title', C:'Won a main national cup (FA Cup, Copa del Rey, Coppa Italia, DFB-Pokal…)', RET:'Has retired from playing', O30:'Is 30 or older today' };
-export const POWERS = { Y:'Yellow Card', R:'Red Card', I:'Intercept' };
-export const POWER_TEXT = { Y:'The next player draws 2 cards. Ends your turn.', R:'The next player draws 3 cards. Ends your turn.', I:'Take over someone else’s turn. No power cards after it, and a miss draws 3.' };
+export const POWERS = { Y:'Yellow Card', R:'Red Card', S:'Switch Play', X:'Extra Time', I:'Intercept' };
+export const POWER_TEXT = { Y:'The next player draws 2 cards. Ends your turn.', R:'The next player draws 3 cards. Ends your turn.', S:'Reverses the direction of play. Ends your turn.', X:'Adds 15 seconds to your clock. Play it before your card, once per turn. As your last card it can’t win: you draw 1.', I:'Take over someone else’s turn. No power cards after it, and a miss draws 3.' };
 export const isSpecial = k => Object.prototype.hasOwnProperty.call(SPECIAL_POS, k);
 export const NATS = {
   BRA:'Brazilian', ARG:'Argentinian', FRA:'French', ENG:'English', ESP:'Spanish', GER:'German', POR:'Portuguese', NED:'Dutch',
@@ -41,7 +41,7 @@ export const DECK = [
   ...['K','W','E','A','L','C','RET','O30'].map(k => ['pos', k, 2]),
   ...['BRA','ARG','FRA','ENG','ESP','GER','POR','NED','ITA'].map(k => ['nat', k, 3]),
   ...['BEL','URU','CRO','EGY','MAR'].map(k => ['nat', k, 2]),
-  ['pow', 'Y', 4], ['pow', 'R', 2], ['pow', 'I', 3],
+  ['pow', 'Y', 6], ['pow', 'R', 4], ['pow', 'S', 6], ['pow', 'X', 6], ['pow', 'I', 5],
 ];
 export const DECK_SIZE = DECK.reduce((s, d) => s + d[2], 0);
 export const HAND_SIZE = 7;
@@ -1382,6 +1382,7 @@ const cleanName = s => (String(s || '').replace(/\s+/g, ' ').trim().slice(0, 16)
 export class GameError extends Error {}
 const fail = m => { throw new GameError(m); };
 const OPENING_MS = 90000;
+const EXTRA_MS = 15000; // what an Extra Time card adds
 
 export function buildDeck() {
   const d = [];
@@ -1484,7 +1485,7 @@ export function start(st, p, now = Date.now()) {
   const standing = st.players.filter(x => x.seat == null);
   if (standing.length) fail(`${standing.map(x => x.name).join(', ')} still need${standing.length === 1 ? 's' : ''} to pick a seat.`);
   st.players.sort((a, b) => a.seat - b.seat); // turns go round the table in seat order
-  st.deck = buildDeck(); st.discard = []; st.used = []; st.history = []; st.table = null; st.winnerId = null; st.openTries = 0; st.power = null; st.result = null; st.icp = null; st.votes = {}; st.paused = null; st.undo = []; st.undoAsk = null; st.stats = {}; st.awards = [];
+  st.deck = buildDeck(); st.discard = []; st.used = []; st.history = []; st.table = null; st.winnerId = null; st.openTries = 0; st.power = null; st.dir = 1; st.extraUsed = false; st.result = null; st.icp = null; st.votes = {}; st.paused = null; st.undo = []; st.undoAsk = null; st.stats = {}; st.awards = [];
   for (const x of st.players) { x.hand = []; draw(st, x, HAND_SIZE); }
   dealTable(st);
   // a random player starts by playing a card
@@ -1495,9 +1496,11 @@ export function start(st, p, now = Date.now()) {
   emit(st, { kind: 'start', pid: first.id, text: `${first.name} was picked at random to start. Play a card!` });
 }
 
+// which way the turns go round the table: 1 clockwise (seat order), -1 anticlockwise
+const dirOf = st => (st.dir === -1 ? -1 : 1);
 function nextTurn(st, now, fromIndex = st.cur) {
-  st.lastPlay = null; st.icp = null; st.votes = {};
-  st.cur = (fromIndex + 1) % st.players.length;
+  st.lastPlay = null; st.icp = null; st.votes = {}; st.extraUsed = false;
+  st.cur = (fromIndex + dirOf(st) + st.players.length) % st.players.length;
   st.phase = 'play'; st.deadline = now + st.settings.turnSecs * 1000;
 }
 // per game: right and wrong answers, intercepts, and the current run of right answers
@@ -1606,10 +1609,35 @@ function playPower(st, p, cardId, now) {
     }
     return;
   }
+  if (k === 'X') { // Extra Time: more clock, before you play your card
+    if (cur.id !== p.id) fail('It’s not your turn.');
+    if (st.phase !== 'play') fail('Extra Time only works before you play your card.');
+    if (st.extraUsed) fail('You already used Extra Time this turn.');
+    // as your last card it can't win: you draw 1, keep the card, and the turn moves on
+    if (p.hand.length === 1) return penalty(st, p, 1, 'extra', `${p.name} can’t win with Extra Time.`, now);
+    p.hand.splice(i, 1); st.discard.push(cardId); st.power = { card: cardId, pid: p.id };
+    st.deadline += EXTRA_MS; st.extraUsed = true;
+    log(st, { kind: 'extra', pid: p.id, name: p.name, table: { ...st.table } });
+    emit(st, { kind: 'extra', pid: p.id, text: `${p.name} used Extra Time: +15 seconds.` });
+    return;
+  }
   if (st.phase !== 'play') fail(st.phase === 'answer' ? 'You already played a card. Now name a footballer.' : 'You can’t play that right now.');
   if (cur.id !== p.id) fail('It’s not your turn.');
+  if (k === 'S') { // Switch Play: the turns now go round the other way
+    p.hand.splice(i, 1); st.discard.push(cardId); st.power = { card: cardId, pid: p.id };
+    st.dir = -dirOf(st);
+    log(st, { kind: 'switch', pid: p.id, name: p.name, table: { ...st.table } });
+    if (!p.hand.length) {
+      finish(st, p.id);
+      emit(st, { kind: 'win', pid: p.id, text: `${p.name} switched play with their last card and wins!` });
+      return;
+    }
+    emit(st, { kind: 'switch', pid: p.id, text: `${p.name} switched play. Now going ${st.dir === 1 ? 'clockwise' : 'anticlockwise'}.` });
+    nextTurn(st, now, idx(st, p));
+    return;
+  }
   const n = k === 'Y' ? 2 : 3;
-  const target = st.players[(st.cur + 1) % st.players.length];
+  const target = st.players[(st.cur + dirOf(st) + st.players.length) % st.players.length];
   p.hand.splice(i, 1); st.discard.push(cardId); st.power = { card: cardId, pid: p.id, target: target.id };
   const got = draw(st, target, n);
   log(st, { kind: k === 'Y' ? 'yellow' : 'red', pid: p.id, name: p.name, target: target.name, draw: got, table: { ...st.table } });
@@ -1721,7 +1749,7 @@ function countVotes(st, now) {
 const UNDO_STEPS = 5;
 // everything a move can change
 const snapshot = st => JSON.stringify({ phase: st.phase, cur: st.cur, deck: st.deck, discard: st.discard, table: st.table, used: st.used, history: st.history,
-  lastPlay: st.lastPlay ?? null, icp: st.icp ?? null, icpCard: st.icpCard ?? null, power: st.power ?? null, stats: st.stats ?? {}, hands: Object.fromEntries(st.players.map(p => [p.id, p.hand])) });
+  lastPlay: st.lastPlay ?? null, icp: st.icp ?? null, icpCard: st.icpCard ?? null, power: st.power ?? null, stats: st.stats ?? {}, dir: dirOf(st), extraUsed: !!st.extraUsed, hands: Object.fromEntries(st.players.map(p => [p.id, p.hand])) });
 // keep how things were before a move. A finished game can't be undone.
 function remember(st, before) {
   if (st.phase === 'over') return;
@@ -1763,7 +1791,7 @@ function undo(st, now) {
   for (const p of st.players) p.hand = hands[p.id];
   st.votes = {}; st.undoAsk = null;
   // the turn we return to gets a full clock
-  const ms = st.settings.turnSecs * 1000;
+  const ms = st.settings.turnSecs * 1000 + (st.extraUsed ? EXTRA_MS : 0);
   if (st.phase === 'judge') st.phase = 'answer';
   st.paused = wasPaused ? { ms, by } : null;
   st.deadline = wasPaused ? null : now + ms;
@@ -1841,7 +1869,11 @@ export function leave(st, p, now = Date.now()) {
   if (st.phase === 'lobby' || st.phase === 'over' || st.phase === 'final') return;
   if (st.players.length < 2) { finish(st, st.players[0].id); emit(st, { kind: 'win', pid: st.players[0].id, text: `${st.players[0].name} wins: everyone else left.` }); return; }
   if (st.phase === 'opening') { if (st.cur >= st.players.length) st.cur = 0; return; }
-  if (i === st.cur) { st.cur = (i - 1 + st.players.length) % st.players.length; nextTurn(st, now); }
+  if (i === st.cur) {
+    // whoever is next in the current direction now sits at index i (clockwise) or i - 1 (anticlockwise)
+    st.cur = dirOf(st) === 1 ? (i - 1 + st.players.length) % st.players.length : i % st.players.length;
+    nextTurn(st, now);
+  }
   else {
     if (i < st.cur) st.cur--;
     // one voter fewer: the votes already in may now be enough
@@ -1891,9 +1923,10 @@ export function viewFor(st, pid, now = Date.now()) {
     table: st.table, power: st.power || null, icp: st.icp || null, deckCount: st.deck.length, usedCount: st.used.length,
     history: st.history.slice(0, 40), event: st.event, winnerId: st.winnerId,
     canUndo: !!st.undo?.length, undoAsk: st.undoAsk ? { ...st.undoAsk, need: undoNeeded(st) } : null,
+    dir: dirOf(st), extraUsed: !!st.extraUsed,
     votes: st.votes || {}, paused: st.paused ? { by: st.paused.by } : null,
     remainingMs: st.paused ? st.paused.ms : st.deadline ? Math.max(0, st.deadline - now) : null,
-    totalMs: st.phase === 'opening' ? OPENING_MS : st.settings.turnSecs * 1000,
+    totalMs: st.phase === 'opening' ? OPENING_MS : st.settings.turnSecs * 1000 + (st.extraUsed ? EXTRA_MS : 0),
     hand: me ? me.hand : [],
     awards: st.awards || [], result: st.result || null, board: leaderboard(st), gamesPlayed: st.gamesPlayed || 0,
   };

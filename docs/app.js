@@ -1,8 +1,9 @@
 // Football Knowledge — UI + peer-to-peer networking.
 // The room creator's browser is the "host": it holds the full game state and runs the rules (core.js).
 // Everyone else connects to it over WebRTC (PeerJS) and only ever receives their own view.
-import * as G from './core.js?v=14';
-import * as sound from './sound.js?v=14';
+import * as G from './core.js?v=16';
+import * as sound from './sound.js?v=16';
+import * as mascots from './mascots.js?v=16';
 
 const SEASON_KEY = 'fk_season';
 const PREFIX = 'fk-knowledge-v1-';
@@ -47,6 +48,8 @@ const PITCH = { GK: [6, 20], CB: [15, 20], RB: [17, 33], LB: [17, 7], DM: [25, 2
 function art(id) {
   const c = G.cardCat(id), k = G.cardKey(id);
   if (c === 'pow') {
+    if (k === 'S') return '<svg class="intercept" viewBox="0 0 60 40" aria-hidden="true"><path d="M13 17 A17 15 0 0 1 43 11" fill="none" stroke="#13261c" stroke-width="3.4" stroke-linecap="round"/><path d="M48 4 L47 17 L35 12 Z" fill="#13261c"/><path d="M47 23 A17 15 0 0 1 17 29" fill="none" stroke="#13261c" stroke-width="3.4" stroke-linecap="round"/><path d="M12 36 L13 23 L25 28 Z" fill="#13261c"/></svg>';
+    if (k === 'X') return '<svg class="intercept" viewBox="0 0 60 40" aria-hidden="true"><rect x="19" y="1" width="9" height="4" rx="1" fill="#13261c"/><circle cx="23.5" cy="23" r="14" fill="#fff" stroke="#13261c" stroke-width="3"/><path d="M23.5 23 L23.5 14" stroke="#13261c" stroke-width="3" stroke-linecap="round"/><path d="M23.5 23 L30 27" stroke="#13261c" stroke-width="3" stroke-linecap="round"/><text x="50" y="14" text-anchor="middle" font-size="13" font-weight="800" fill="#13261c">+15</text></svg>';
     if (k === 'Y' || k === 'R') return `<div class="refcard ${k === 'Y' ? 'y' : 'r'}" aria-hidden="true"></div>`;
     return '<svg class="intercept" viewBox="0 0 60 40" aria-hidden="true"><path d="M6 30 C18 30 20 10 34 10 L44 10" fill="none" stroke="#13261c" stroke-width="3.2" stroke-dasharray="5 3"/><path d="M42 3 L54 10 L42 17 Z" fill="#13261c"/><circle cx="30" cy="25" r="5" fill="#f4c430" stroke="#13261c" stroke-width="2"/></svg>';
   }
@@ -310,7 +313,7 @@ function applyView(v) {
   if ($('#season').open) renderSeason();
   if (v.event && v.event.seq !== lastSeq) {
     const first = lastSeq === 0; lastSeq = v.event.seq;
-    if (!first) { bigMoment(v.event); eventSound(v.event.kind); }
+    if (!first) { bigMoment(v.event); eventSound(v.event); mascots.react(v.event); }
     const mineAlready = v.event.pid === myPid && ['intercept', 'yellow', 'red', 'pass', 'pause', 'undoAsk'].includes(v.event.kind);
     if (!first && v.event.kind !== 'played' && !mineAlready) toast(v.event.text, v.event.bad ? 'bad' : v.event.kind === 'correct' || v.event.kind === 'win' ? 'good' : '');
   }
@@ -451,16 +454,16 @@ function renderGame() {
   $('#banner').innerHTML = banner;
   // table: 3 category slots + the power spot
   if (selected && (!usable(selected) || !v.hand.includes(selected))) selected = null;
-  const targetCat = selected && G.cardCat(selected) !== 'pow' ? G.cardCat(selected) : null;
+  const targetCat = !selected ? null : G.cardCat(selected) !== 'pow' ? G.cardCat(selected) : G.cardKey(selected) !== 'I' ? 'pow' : null; // Intercept has its own button
   const pw = v.power;
   const slotsHTML = CAT_ORDER.map(c => `<button type="button" class="slot${targetCat === c ? ' target' : ''}" data-slot="${c}" ${targetCat === c ? '' : 'tabindex="-1"'} aria-label="${esc(G.CATS[c].label)}: ${esc(v.table ? G.cardName(v.table[c]) : '')}">
       <span class="label">${esc(G.CATS[c].label)}</span>${v.table ? cardHTML(v.table[c], 'lg') : ''}</button>`).join('')
-    + `<div class="slot pslot"><span class="label">Power <button type="button" class="ibtn" data-info="all" aria-label="What do power cards do?">i</button></span>
+    + `<div class="slot pslot${targetCat === 'pow' ? ' target' : ''}" data-slot="pow"><span class="label">Power <button type="button" class="ibtn" data-info="all" aria-label="What do power cards do?">i</button></span>
       ${pw ? cardHTML(pw.card, 'lg') : '<div class="card lg empty-card"><span>Power cards only</span></div>'}
       <span class="by">${pw ? 'by ' + esc(nameOf(pw.pid)) : ''}</span></div>`;
   const sig = JSON.stringify([v.table, targetCat, pw, v.players.map(p => p.name)]);
   if ($('#slots').dataset.sig !== sig) { $('#slots').innerHTML = slotsHTML; $('#slots').dataset.sig = sig; }
-  $('#pileN').textContent = `${v.deckCount} cards to draw`;
+  $('#pileN').textContent = `${v.deckCount} cards to draw · ${v.dir === -1 ? '↺ anticlockwise' : '↻ clockwise'}`;
   // hand
   $('#handCount').textContent = `(${v.hand.length})`;
   const HAND_ORDER = ['in', 'pos', 'nat', 'pow'];
@@ -479,19 +482,17 @@ function renderGame() {
   // power button: a selected power card, or Intercept ready to fire during someone else's turn
   const pb = $('#powerBtn');
   const interceptCard = v.hand.find(id => G.cardCat(id) === 'pow' && G.cardKey(id) === 'I' && usable(id));
-  const pbCard = selected && G.cardCat(selected) === 'pow' ? selected : interceptCard;
+  const pbCard = selected && G.cardCat(selected) === 'pow' && G.cardKey(selected) === 'I' ? selected : interceptCard; // only Intercept has a button
   if (pbCard) {
     const k = G.cardKey(pbCard);
-    const curIdx = v.players.findIndex(p => p.id === v.cur);
-    const nextName = v.players[(curIdx + 1) % v.players.length].name;
     const last = v.hand.length === 1;
-    pb.textContent = k === 'I' ? `Intercept ${curName}${last ? ' to win' : ''}!` : `Show ${nextName} a ${k === 'Y' ? 'yellow card (draws 2)' : 'red card (draws 3)'}${last ? ' and win!' : ''}`;
+    pb.textContent = `Intercept ${curName}${last ? ' to win' : ''}!`;
     pb.className = 'btn small power-' + k;
     pb.dataset.card = pbCard;
     pb.hidden = false;
   } else { pb.hidden = true; delete pb.dataset.card; }
   $('#handHint').textContent = selected
-    ? (G.cardCat(selected) === 'pow' ? G.POWER_TEXT[G.cardKey(selected)] : `Tap the highlighted ${G.CATS[G.cardCat(selected)].label} slot to play it, or tap the card again to unchoose it.`)
+    ? (G.cardCat(selected) === 'pow' ? G.POWER_TEXT[G.cardKey(selected)] + (G.cardKey(selected) === 'I' ? '' : ' Tap the highlighted Power slot to play it, or tap the card again to unchoose it.') : `Tap the highlighted ${G.CATS[G.cardCat(selected)].label} slot to play it, or tap the card again to unchoose it.`)
     : v.phase === 'play' && isMyTurn ? 'Pick a card to play.'
     : interceptCard ? `You can intercept ${curName} right now.` : '';
   if (!selected && v.icp === myPid && v.phase === 'play') $('#handHint').textContent = 'Put down a normal card. Power cards are locked, and a miss draws 3.';
@@ -513,6 +514,8 @@ function renderGame() {
     else if (h.kind === 'timeout') { cls = 'bad'; line = `${who} ran out of time, drew ${h.draw}`; }
     else if (h.kind === 'pass') { cls = 'bad'; line = `${who} passed, drew ${h.draw}`; }
     else if (h.kind === 'yellow' || h.kind === 'red') { cls = 'bad'; line = `${who} showed ${esc(h.target)} a ${h.kind} card: drew ${h.draw}`; }
+    else if (h.kind === 'switch') { line = `${who} switched play`; }
+    else if (h.kind === 'extra') { if (h.draw != null) { cls = 'bad'; line = `${who} can’t win with Extra Time, drew ${h.draw}`; } else line = `${who} used Extra Time (+15s)`; }
     else if (h.kind === 'undo') { line = `${who} asked to undo, and the last move was undone`; }
     else if (h.kind === 'intercept') { line = `${who} intercepted ${esc(h.target)}${h.returned ? `, ${esc(h.target)} took back ${esc(G.cardName(h.returned))}` : ''}`; }
     else line = esc(h.kind);
@@ -584,11 +587,11 @@ const REACTIONS = ['😂', '🔥', '🤔'];
 const reactedAt = new Map(); // host only
 // a referee's card slams onto the screen, or a stolen turn swooshes across it
 function bigMoment(ev) {
-  if (!['yellow', 'red', 'intercept'].includes(ev.kind)) return;
+  if (!['yellow', 'red', 'intercept', 'switch'].includes(ev.kind)) return;
   document.querySelector('.moment')?.remove();
   const box = document.createElement('div');
   box.className = 'moment ' + ev.kind; box.setAttribute('aria-hidden', 'true');
-  box.innerHTML = (ev.kind === 'intercept' ? '<div class="stolen">STOLEN!</div>' : '<div class="slam"></div>') + `<p>${esc(ev.text)}</p>`;
+  box.innerHTML = (ev.kind === 'intercept' ? '<div class="stolen">STOLEN!</div>' : ev.kind === 'switch' ? '<div class="stolen">SWITCH!</div>' : '<div class="slam"></div>') + `<p>${esc(ev.text)}</p>`;
   document.body.appendChild(box);
   setTimeout(() => box.remove(), 2200);
 }
@@ -610,8 +613,8 @@ function jersey(kit) {
 }
 
 /* ---------------- sounds & season table ---------------- */
-const EVENT_SOUND = { start: 'whistle', correct: 'cheer', wrong: 'boo', repeat: 'boo', timeout: 'whistle', judge: 'whistle', pass: 'boo', yellow: 'whistle', red: 'whistle', intercept: 'whistle', win: 'fulltime' };
-const eventSound = kind => sound.play(EVENT_SOUND[kind]);
+const EVENT_SOUND = { start: 'whistle', correct: 'cheer', wrong: 'boo', repeat: 'boo', timeout: 'whistle', judge: 'whistle', pass: 'boo', yellow: 'whistle', red: 'whistle', intercept: 'whistle', switch: 'whistle', extra: 'tick', win: 'fulltime' };
+const eventSound = ev => sound.play(EVENT_SOUND[ev.kind]);
 function renderMute() {
   for (const b of document.querySelectorAll('[data-mute]')) {
     b.textContent = sound.isMuted() ? '🔇' : '🔊';
@@ -651,9 +654,11 @@ function confetti() {
 const POWER_INFO = {
   Y: ['البطاقة الصفراء', ['العبها في <b>دورك أنت</b> بدلًا من بطاقة عادية.', 'اللاعب التالي على الطاولة يسحب <b>بطاقتين</b>.', 'ينتهي دورك فورًا، ولا تحتاج أن تقول اسم لاعب.']],
   R: ['البطاقة الحمراء', ['العبها في <b>دورك أنت</b> بدلًا من بطاقة عادية.', 'اللاعب التالي على الطاولة يسحب <b>3 بطاقات</b>.', 'ينتهي دورك فورًا، ولا تحتاج أن تقول اسم لاعب.']],
+  S: ['بطاقة تبديل الاتجاه (Switch Play)', ['العبها في <b>دورك أنت</b> بدلًا من بطاقة عادية.', 'يتغير اتجاه اللعب: من اتجاه عقارب الساعة إلى عكسه، أو العكس.', 'ينتهي دورك فورًا، ويذهب الدور إلى اللاعب الذي على الجانب الآخر منك.', 'البطاقة الصفراء والحمراء بعدها تصيب اللاعب التالي في الاتجاه الجديد.', 'ولا تحتاج أن تقول اسم لاعب. يمكنك الفوز بها إذا كانت <b>آخر بطاقة</b> معك.']],
+  X: ['بطاقة الوقت الإضافي (Extra Time)', ['العبها في <b>دورك أنت</b> <b>قبل</b> أن تلعب بطاقتك، لتضيف <b>15 ثانية</b> إلى وقتك.', 'مرة واحدة فقط في الدور الواحد.', 'لا يمكنك استخدامها بعد أن تلعب بطاقة، ولا بعد انتهاء الوقت، ولا بعد الاعتراض (Intercept).', 'إذا كانت <b>آخر بطاقة</b> معك فلا تفوز بها: تسحب <b>بطاقة واحدة</b> ويذهب الدور إلى اللاعب التالي، وتبقى البطاقة معك.']],
   I: ['بطاقة الاعتراض (Intercept)', ['العبها في <b>دور لاعب آخر</b>، ولا تنتظر دورك.', 'بينما يختار بطاقته أو قبل أن يجيب، اضغط زر <b>Intercept!</b> فيُسحب منه الدور: أنت تلعب بطاقة وتقول اسم لاعب كرة بدلًا منه.', 'إذا كان قد لعب بطاقته بالفعل، تعود البطاقة إلى يده وترجع الطاولة كما كانت، ولا يسحب أي بطاقة.', 'بعد ذلك يكمل اللعب حول الطاولة من مقعدك.', 'بعد الاعتراض <b>لا يمكنك لعب أي بطاقة قوة</b> في نفس الدور.', 'إن أخطأت أو لم تُجب أو مررت أو انتهى الوقت تسحب <b>3 بطاقات</b>. وإن لم تكن معك بطاقة عادية تجيب على البطاقات الموجودة على الطاولة.', 'لا يمكنك أن تعترض دورك أنت.']],
 };
-const POWER_COMMON = 'يمكنك الفوز ببطاقة قوة إذا كانت آخر بطاقة معك: الصفراء أو الحمراء تفوز بها فورًا. وبطاقة الاعتراض تأخذ بها الدور وتقول اسم لاعب يناسب البطاقات الموجودة على الطاولة: إن كانت إجابتك صحيحة تفوز، وإن أخطأت أو لم تُجب تسحب <b>3 بطاقات</b>. بطاقات القوة التي تُلعب تظهر في الخانة الرابعة على الطاولة ليراها الجميع.';
+const POWER_COMMON = 'يمكنك الفوز ببطاقة قوة إذا كانت آخر بطاقة معك: الصفراء أو الحمراء أو تبديل الاتجاه تفوز بها فورًا (الوقت الإضافي لا تفوز بها). وبطاقة الاعتراض تأخذ بها الدور وتقول اسم لاعب يناسب البطاقات الموجودة على الطاولة: إن كانت إجابتك صحيحة تفوز، وإن أخطأت أو لم تُجب تسحب <b>3 بطاقات</b>. بطاقات القوة التي تُلعب تظهر في الخانة الرابعة على الطاولة ليراها الجميع.';
 function openInfo(k) {
   const p = t => t.map(x => `<p>${x}</p>`).join('');
   if (k === 'all') {
@@ -686,11 +691,12 @@ setInterval(tickClock, 200);
 
 /* ---------------- events ---------------- */
 document.addEventListener('click', async e => {
-  const t = e.target.closest('button, [data-open-rules]');
+  const t = e.target.closest('button, [data-open-rules], .pslot.target');
   if (!t) return;
   if (t.matches('[data-open-rules]')) { $('#rules').showModal(); return; }
   if (t.dataset.info) { openInfo(t.dataset.info); return; }
   if (t.dataset.sit) { doAct('sit', { seat: +t.dataset.sit }); return; }
+  if (t.dataset.mascot) { mascots.poke(t.dataset.mascot); return; }
   if (t.hasAttribute('data-mute')) { sound.setMuted(!sound.isMuted()); renderMute(); sound.unlock(); sound.play('whistle'); return; }
   if (t.hasAttribute('data-open-season')) { renderSeason(); $('#season').showModal(); return; }
   if (t.id === 'seasonReset') {
@@ -732,7 +738,7 @@ document.addEventListener('click', async e => {
     selected = selected === t.dataset.card ? null : t.dataset.card; renderGame(); return; // tap again to unchoose
   }
   if (t.id === 'unpick') { selected = null; renderGame(); return; }
-  if (t.dataset.slot && selected && G.cardCat(selected) === t.dataset.slot) { playSelected(); return; }
+  if (t.dataset.slot && selected && (G.cardCat(selected) === 'pow' ? t.dataset.slot === 'pow' && G.cardKey(selected) !== 'I' : G.cardCat(selected) === t.dataset.slot)) { playSelected(); return; }
 });
 // can this card be played by me right now?
 function usable(id) {
@@ -741,6 +747,7 @@ function usable(id) {
   if (G.cardCat(id) !== 'pow') return v.phase === 'play' && mine;
   if (v.icp === myPid) return false; // no power cards on a turn taken with Intercept
   if (G.cardKey(id) === 'I') return ['play', 'answer', 'judge'].includes(v.phase) && !mine;
+  if (G.cardKey(id) === 'X') return v.phase === 'play' && mine && !v.extraUsed; // before your card, once a turn
   return v.phase === 'play' && mine;
 }
 async function playSelected() {
@@ -749,9 +756,12 @@ async function playSelected() {
   if (r.error) { renderGame(); return; }
   const k = G.cardKey(card);
   if (k === 'I' && bare) feedback(`You intercepted! Name a footballer who fits the table${last ? ' to win' : ''}. Miss and you draw 3.`, 'good');
+  else if (last && k === 'X') feedback('Extra Time can’t win the game. You drew 1 card and the turn moves on.', 'bad');
   else if (last && G.cardCat(card) === 'pow') feedback('You won with your last card!', 'good');
   else if (G.cardCat(card) !== 'pow') feedback(`You played ${G.cardName(card)}.`, 'info');
   else if (k === 'I') feedback('You intercepted! Put down a normal card. Miss and you draw 3.', 'good');
+  else if (k === 'X') feedback('Extra Time: +15 seconds. Now play a card.', 'good');
+  else if (k === 'S') feedback('You switched play. Your turn is over.', 'info');
   else feedback(`You played a ${G.cardName(card).toLowerCase()}. Your turn is over.`, 'info');
 }
 let onYes = null;
@@ -806,6 +816,7 @@ $('#ask').addEventListener('close', () => { const fn = onYes; onYes = null; if (
 
 function boot() {
   renderMute();
+  mascots.setup($('#mascots'));
   for (const type of ['pointerdown', 'keydown']) addEventListener(type, sound.unlock, { capture: true });
   $('#heroCards').innerHTML = ['in.EN.1', 'pos.CB.1', 'nat.ARG.1'].map(id => cardHTML(id, 'sm')).join('');
   const lastSeats = store.get('fk_seats') || 4;

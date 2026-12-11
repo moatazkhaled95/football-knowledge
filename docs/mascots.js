@@ -1,0 +1,34 @@
+// The cheering cat and goose beside the table.
+// They sway all the time, cheer for right answers, fight now and then after a wrong one, and say something when clicked.
+
+const MARKUP = "<button type=\"button\" class=\"mascot cat\" data-mascot=\"cat\" aria-label=\"Cat: click to make it talk\"><svg viewBox=\"0 0 100 130\" aria-hidden=\"true\">\n<g class=\"tail\"><path d=\"M70 110 C94 108 98 82 84 72\" fill=\"none\" stroke=\"#13261c\" stroke-width=\"10\" stroke-linecap=\"round\"/><path d=\"M70 110 C94 108 98 82 84 72\" fill=\"none\" stroke=\"#e8923a\" stroke-width=\"6.4\" stroke-linecap=\"round\"/></g>\n<ellipse cx=\"50\" cy=\"101\" rx=\"21\" ry=\"22\" fill=\"#f2a24b\" stroke=\"#13261c\" stroke-width=\"2.4\"/>\n<ellipse cx=\"50\" cy=\"107\" rx=\"12\" ry=\"14\" fill=\"#fde3bd\"/>\n<ellipse cx=\"39\" cy=\"124\" rx=\"9\" ry=\"5\" fill=\"#f2a24b\" stroke=\"#13261c\" stroke-width=\"2.2\"/><ellipse cx=\"61\" cy=\"124\" rx=\"9\" ry=\"5\" fill=\"#f2a24b\" stroke=\"#13261c\" stroke-width=\"2.2\"/>\n<g class=\"arm armL cat-l\"><path d=\"M34 86 L16 66\" stroke=\"#13261c\" stroke-width=\"11.5\" stroke-linecap=\"round\"/><path d=\"M34 86 L16 66\" stroke=\"#f2a24b\" stroke-width=\"8\" stroke-linecap=\"round\"/><circle cx=\"14\" cy=\"61\" r=\"10\" fill=\"#e2553d\" stroke=\"#ffb4a6\" stroke-width=\"3.2\" stroke-dasharray=\"2.4 2.4\"/><circle cx=\"14\" cy=\"61\" r=\"5.5\" fill=\"#e2553d\"/></g>\n<g class=\"arm armR cat-r\"><path d=\"M66 86 L84 66\" stroke=\"#13261c\" stroke-width=\"11.5\" stroke-linecap=\"round\"/><path d=\"M66 86 L84 66\" stroke=\"#f2a24b\" stroke-width=\"8\" stroke-linecap=\"round\"/><circle cx=\"86\" cy=\"61\" r=\"10\" fill=\"#f4c430\" stroke=\"#fff1a8\" stroke-width=\"3.2\" stroke-dasharray=\"2.4 2.4\"/><circle cx=\"86\" cy=\"61\" r=\"5.5\" fill=\"#f4c430\"/></g>\n<g class=\"head\">\n<path d=\"M29 36 L27 9 L47 24 Z\" fill=\"#f2a24b\" stroke=\"#13261c\" stroke-width=\"2.4\" stroke-linejoin=\"round\"/><path d=\"M71 36 L73 9 L53 24 Z\" fill=\"#f2a24b\" stroke=\"#13261c\" stroke-width=\"2.4\" stroke-linejoin=\"round\"/>\n<path d=\"M32 30 L31 17 L41 25 Z\" fill=\"#f4a8a0\"/><path d=\"M68 30 L69 17 L59 25 Z\" fill=\"#f4a8a0\"/>\n<circle cx=\"50\" cy=\"46\" r=\"24\" fill=\"#f2a24b\" stroke=\"#13261c\" stroke-width=\"2.4\"/>\n<path d=\"M50 23 v8 M41 25 l2.4 7 M59 25 l-2.4 7\" stroke=\"#c9741f\" stroke-width=\"2.6\" stroke-linecap=\"round\"/>\n<ellipse cx=\"40\" cy=\"45\" rx=\"4\" ry=\"5.5\" fill=\"#13261c\"/><circle cx=\"41.6\" cy=\"43\" r=\"1.7\" fill=\"#fff\"/><ellipse cx=\"60\" cy=\"45\" rx=\"4\" ry=\"5.5\" fill=\"#13261c\"/><circle cx=\"61.6\" cy=\"43\" r=\"1.7\" fill=\"#fff\"/>\n<ellipse cx=\"50\" cy=\"57\" rx=\"10\" ry=\"6.5\" fill=\"#fde3bd\"/><path d=\"M46.5 52.5 h7 l-3.5 4.2 Z\" fill=\"#e2736a\"/>\n<path d=\"M50 56.7 v3 M50 59.7 q-4 4 -8 1 M50 59.7 q4 4 8 1\" fill=\"none\" stroke=\"#13261c\" stroke-width=\"1.7\" stroke-linecap=\"round\"/>\n<path d=\"M33 54 l-12 -3 M33 58 l-12 3 M67 54 l12 -3 M67 58 l12 3\" stroke=\"#13261c\" stroke-width=\"1.4\" stroke-linecap=\"round\"/>\n<path d=\"M29 31 Q50 17 71 31\" fill=\"none\" stroke=\"#d62f2f\" stroke-width=\"4.4\" stroke-linecap=\"round\"/>\n</g></svg><span class=\"bubble\" aria-hidden=\"true\"></span></button><button type=\"button\" class=\"mascot goose\" data-mascot=\"goose\" aria-label=\"Goose: click to make it talk\"><svg viewBox=\"0 0 100 130\" aria-hidden=\"true\">\n<path d=\"M70 108 L92 100 L76 122 Z\" fill=\"#fff\" stroke=\"#13261c\" stroke-width=\"2.4\" stroke-linejoin=\"round\"/>\n<path d=\"M36 120 l-9 9 h19 z\" fill=\"#f08a1c\" stroke=\"#13261c\" stroke-width=\"2.2\" stroke-linejoin=\"round\"/><path d=\"M60 120 l-9 9 h19 z\" fill=\"#f08a1c\" stroke=\"#13261c\" stroke-width=\"2.2\" stroke-linejoin=\"round\"/>\n<ellipse cx=\"48\" cy=\"100\" rx=\"25\" ry=\"21\" fill=\"#fff\" stroke=\"#13261c\" stroke-width=\"2.4\"/>\n<path d=\"M38 100 q10 10 22 0\" fill=\"none\" stroke=\"#dfe8e1\" stroke-width=\"2.4\" stroke-linecap=\"round\"/>\n<g class=\"arm armL goose-l\"><path d=\"M29 90 L13 68\" stroke=\"#13261c\" stroke-width=\"11.5\" stroke-linecap=\"round\"/><path d=\"M29 90 L13 68\" stroke=\"#fff\" stroke-width=\"8\" stroke-linecap=\"round\"/><circle cx=\"11\" cy=\"63\" r=\"10\" fill=\"#2d64a8\" stroke=\"#a9c8ee\" stroke-width=\"3.2\" stroke-dasharray=\"2.4 2.4\"/><circle cx=\"11\" cy=\"63\" r=\"5.5\" fill=\"#2d64a8\"/></g>\n<g class=\"arm armR goose-r\"><path d=\"M67 90 L85 70\" stroke=\"#13261c\" stroke-width=\"11.5\" stroke-linecap=\"round\"/><path d=\"M67 90 L85 70\" stroke=\"#fff\" stroke-width=\"8\" stroke-linecap=\"round\"/><circle cx=\"88\" cy=\"65\" r=\"10\" fill=\"#f4c430\" stroke=\"#fff1a8\" stroke-width=\"3.2\" stroke-dasharray=\"2.4 2.4\"/><circle cx=\"88\" cy=\"65\" r=\"5.5\" fill=\"#f4c430\"/></g>\n<g class=\"head\">\n<path d=\"M44 88 C34 64 66 68 56 42\" fill=\"none\" stroke=\"#13261c\" stroke-width=\"16.5\" stroke-linecap=\"round\"/><path d=\"M44 88 C34 64 66 68 56 42\" fill=\"none\" stroke=\"#fff\" stroke-width=\"12\" stroke-linecap=\"round\"/>\n<circle cx=\"57\" cy=\"32\" r=\"13\" fill=\"#fff\" stroke=\"#13261c\" stroke-width=\"2.4\"/>\n<path d=\"M67 27 L91 32.5 L67 39 Z\" fill=\"#f08a1c\" stroke=\"#13261c\" stroke-width=\"2.2\" stroke-linejoin=\"round\"/><path d=\"M68 33 L86 33\" stroke=\"#13261c\" stroke-width=\"1.4\"/>\n<circle cx=\"60.5\" cy=\"28\" r=\"3\" fill=\"#13261c\"/><circle cx=\"61.5\" cy=\"27\" r=\"1\" fill=\"#fff\"/>\n<path d=\"M45 26 Q57 14 69 22\" fill=\"none\" stroke=\"#d62f2f\" stroke-width=\"4.4\" stroke-linecap=\"round\"/>\n</g></svg><span class=\"bubble\" aria-hidden=\"true\"></span></button><div class=\"fight-cloud\" aria-hidden=\"true\">💥<span>POW!</span><span>HONK!</span><span>MEOW!</span><span>BAM!</span></div>";
+let box = null, moodTimer = null;
+
+export function setup(el) { box = el; box.innerHTML = MARKUP; }
+
+function mood(name, ms) {
+  if (!box) return;
+  box.dataset.mood = name;
+  clearTimeout(moodTimer);
+  if (name !== 'idle') moodTimer = setTimeout(() => { box.dataset.mood = 'idle'; }, ms);
+}
+
+// the same event gives the same answer on every screen, so everyone sees the fight together
+export const isFight = ev => ['wrong', 'repeat'].includes(ev.kind) && ((Math.imul(ev.seq ^ 0x9e3779b9, 0x85ebca6b) >>> 8) % 3 === 0);
+
+export function react(ev) {
+  if (ev.kind === 'win') mood('cheer', 3500);
+  else if (ev.kind === 'correct') mood('cheer', 1700);
+  else if (isFight(ev)) mood('fight', 2700);
+  else if (['wrong', 'repeat'].includes(ev.kind)) mood('sad', 1700);
+}
+
+// clicking one makes it speak, in a speech bubble
+export function poke(which) {
+  const el = box?.querySelector('.mascot.' + which);
+  if (!el) return;
+  const bubble = el.querySelector('.bubble');
+  bubble.textContent = which === 'cat' ? 'meow!' : 'HONK!';
+  el.classList.remove('poke'); void el.offsetWidth; el.classList.add('poke'); // restart the little jump
+  bubble.classList.remove('say'); void bubble.offsetWidth; bubble.classList.add('say');
+}

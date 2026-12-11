@@ -458,3 +458,67 @@ dialog::backdrop{background:rgba(5,15,10,.7)}
 .mute{width:38px;height:34px;border-radius:9px;border:1px solid var(--line-strong);background:rgba(0,0,0,.25);font-size:18px;line-height:1;padding:0}
 .lobby-extra{display:flex;align-items:center;justify-content:space-between;gap:10px}
 #season .final .wins{color:var(--ink-soft)}
+
+/* the Power slot lights up for Yellow, Red, Switch Play and Extra Time, just like a category slot */
+.game-ring .pslot.target{border:2px dashed var(--yellow);border-radius:12px;padding-left:4px;background:rgba(244,196,48,.1);cursor:pointer}
+
+/* ---------- cat and goose cheerleaders ---------- */
+.mascots{display:flex;justify-content:center;align-items:flex-end;gap:10px;position:relative;width:max-content;max-width:100%;margin:0 auto}
+.mascot{all:unset;position:relative;display:block;width:78px;cursor:pointer;-webkit-tap-highlight-color:transparent;border-radius:14px}
+.mascot:focus-visible{outline:3px solid var(--yellow);outline-offset:2px}
+.mascot svg{width:100%;height:auto;display:block;overflow:visible;filter:drop-shadow(0 4px 5px rgba(0,0,0,.5));animation:sway 2.6s ease-in-out infinite}
+.goose svg{animation-delay:-1.3s}
+.mascot .arm,.mascot .head,.mascot .tail{transform-box:view-box}
+.cat-l{transform-origin:34px 86px} .cat-r{transform-origin:66px 86px} .goose-l{transform-origin:29px 90px} .goose-r{transform-origin:67px 90px}
+.mascot .head{transform-origin:50px 70px}
+.mascot .tail{transform-origin:70px 110px;animation:tail 2s ease-in-out infinite}
+.mascot .arm.cat-l,.mascot .arm.goose-l{animation:wave-l 2.6s ease-in-out infinite}
+.mascot .arm.cat-r,.mascot .arm.goose-r{animation:wave-r 2.6s ease-in-out infinite}
+@keyframes sway{50%{transform:translateY(-3px) rotate(1.2deg)}}
+@keyframes wave-l{50%{transform:rotate(-16deg)}}
+@keyframes wave-r{50%{transform:rotate(16deg)}}
+@keyframes tail{50%{transform:rotate(14deg)}}
+/* a right answer */
+[data-mood="cheer"] .mascot svg{animation:hop .42s ease-in-out infinite}
+[data-mood="cheer"] .mascot .arm.cat-l,[data-mood="cheer"] .mascot .arm.goose-l{animation:pom-l .24s ease-in-out infinite alternate}
+[data-mood="cheer"] .mascot .arm.cat-r,[data-mood="cheer"] .mascot .arm.goose-r{animation:pom-r .24s ease-in-out infinite alternate}
+[data-mood="cheer"] .goose svg{animation-delay:-.2s}
+@keyframes hop{50%{transform:translateY(-14px)}}
+@keyframes pom-l{from{transform:rotate(-45deg)}to{transform:rotate(15deg)}}
+@keyframes pom-r{from{transform:rotate(45deg)}to{transform:rotate(-15deg)}}
+/* a wrong answer */
+[data-mood="sad"] .mascot svg{animation:none;transform:translateY(5px) rotate(-3deg);transition:transform .4s}
+[data-mood="sad"] .mascot .arm.cat-l,[data-mood="sad"] .mascot .arm.goose-l{animation:none;transform:rotate(55deg)}
+[data-mood="sad"] .mascot .arm.cat-r,[data-mood="sad"] .mascot .arm.goose-r{animation:none;transform:rotate(-55deg)}
+[data-mood="sad"] .mascot .head{transform:rotate(8deg) translateY(3px)}
+/* a fight */
+.fight-cloud{position:absolute;left:50%;top:50%;z-index:3;transform:translate(-50%,-50%) scale(0);font-size:58px;line-height:1;pointer-events:none;opacity:0}
+.fight-cloud span{position:absolute;left:50%;top:50%;white-space:nowrap;font-family:var(--display);font-size:22px;color:var(--yellow);-webkit-text-stroke:1.5px var(--ink);text-shadow:2px 2px 0 var(--ink);opacity:0}
+.fight-cloud span:nth-child(1){margin:-44px 0 0 -28px} .fight-cloud span:nth-child(2){margin:10px 0 0 -6px} .fight-cloud span:nth-child(3){margin:-30px 0 0 -52px} .fight-cloud span:nth-child(4){margin:20px 0 0 -40px}
+[data-mood="fight"] .fight-cloud{opacity:1;animation:cloud .32s ease-in-out infinite alternate}
+[data-mood="fight"] .fight-cloud span{animation:word 2s steps(1) infinite}
+[data-mood="fight"] .fight-cloud span:nth-child(2){animation-delay:.5s} [data-mood="fight"] .fight-cloud span:nth-child(3){animation-delay:1s} [data-mood="fight"] .fight-cloud span:nth-child(4){animation-delay:1.5s}
+[data-mood="fight"] .mascot svg{animation:none}
+[data-mood="fight"] .mascot .arm{animation:none}
+[data-mood="fight"] .cat svg{animation:brawl-a .26s ease-in-out infinite alternate}
+[data-mood="fight"] .goose svg{animation:brawl-b .26s ease-in-out infinite alternate}
+[data-mood="fight"] .cat .arm.cat-r{animation:punch-r .26s ease-in-out infinite alternate}
+[data-mood="fight"] .goose .arm.goose-l{animation:punch-l .26s ease-in-out infinite alternate}
+@keyframes cloud{from{transform:translate(-50%,-50%) scale(.85) rotate(-8deg)}to{transform:translate(-50%,-50%) scale(1.2) rotate(8deg)}}
+@keyframes word{0%{opacity:1}25%,100%{opacity:0}}
+@keyframes brawl-a{from{transform:translate(-3px,6px) rotate(-5deg)}to{transform:translate(4px,12px) rotate(6deg)}}
+@keyframes brawl-b{from{transform:translate(3px,-6px) rotate(5deg)}to{transform:translate(-4px,-12px) rotate(-6deg)}}
+@keyframes punch-r{from{transform:rotate(10deg)}to{transform:rotate(-70deg)}}
+@keyframes punch-l{from{transform:rotate(-10deg)}to{transform:rotate(70deg)}}
+/* clicking */
+.mascot.poke{animation:poke .5s cubic-bezier(.3,1.6,.5,1)}
+@keyframes poke{40%{transform:translateY(-14px) scale(1.1)}}
+.bubble{position:absolute;left:50%;top:-6px;z-index:4;transform:translate(-50%,-100%) scale(0);padding:4px 10px;border-radius:12px;background:#fff;color:var(--ink);font-family:var(--display);font-size:18px;white-space:nowrap;box-shadow:0 4px 10px rgba(0,0,0,.4);pointer-events:none;opacity:0}
+.bubble.say{animation:bubble 1.1s ease forwards}
+@keyframes bubble{15%{transform:translate(-50%,-100%) scale(1.15);opacity:1}30%,80%{transform:translate(-50%,-100%) scale(1);opacity:1}100%{transform:translate(-50%,-125%) scale(1);opacity:0}}
+/* wide screens: they stand in the free strip on the right, under the clock and buttons */
+@media (min-width:960px){
+  .mascots{position:fixed;right:12px;top:208px;z-index:20;width:96px;margin:0;flex-direction:column;gap:6px}
+  .mascot{width:96px}
+}
+@media (max-width:720px){ .mascot{width:70px} .mascots{gap:6px} .fight-cloud{font-size:48px} }

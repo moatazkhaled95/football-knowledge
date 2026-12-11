@@ -10,7 +10,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Anton&family=Barlow:wght@400;500;600;700&family=Barlow+Condensed:wght@500;600;700&display=swap">
-<link rel="stylesheet" href="style.css?v=14">
+<link rel="stylesheet" href="style.css?v=16">
 <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
 </head>
 <body>
@@ -84,7 +84,7 @@
         <span class="label">Time per turn</span>
         <div class="seg" id="timerSeg"></div>
       </div>
-      <p class="hint">Each player gets 7 cards. There are 122 cards in the deck, including 9 power cards. After each answer, the other players vote ✓ or ✗.</p>
+      <p class="hint">Each player gets 7 cards. There are 140 cards in the deck, including 27 power cards. After each answer, the other players vote ✓ or ✗.</p>
       <button class="link" type="button" data-open-rules>Read the rules</button>
       <div class="lobby-extra"><button class="link" type="button" data-open-season>🏆 Season table</button><button class="mute" type="button" data-mute></button></div>
     </section>
@@ -106,6 +106,7 @@
         <button class="pause-btn undo-btn" type="button" id="undoBtn" hidden>↶ Undo</button>
       </header>
       <p class="banner" id="banner"></p>
+      <div class="mascots" id="mascots" data-mood="idle"></div>
 
       <section class="ring game-ring" aria-label="Table">
         <div class="felt">
@@ -230,13 +231,16 @@
     <ul>
       <li><b>Yellow Card:</b> play it on your turn instead of a normal card. The next player draws 2. Your turn ends without naming a footballer.</li>
       <li><b>Red Card:</b> the same, but the next player draws 3.</li>
+      <li><b>Switch Play:</b> play it on your turn instead of a normal card. The direction of play reverses (clockwise becomes anticlockwise and the other way round) and your turn ends. The turn goes to the player on your other side, and Yellow and Red Cards hit the next player in the new direction. The table shows which way play is going.</li>
+      <li><b>Extra Time:</b> play it on your turn <b>before</b> you play a card to get 15 more seconds. Once per turn. You can't use it after you played a card, after the clock has run out, or after an Intercept. If it's your last card it doesn't win: you draw 1 card, keep it, and the turn moves on.</li>
       <li><b>Intercept:</b> play it during someone else's turn, before the vote on their answer is decided. You take over their turn: play a card and name a footballer instead of them. If they already played a card, it goes back to their hand and the table is put back as it was (no penalty for them). Play continues from you. After an Intercept you can't play a power card in that turn, and any miss (wrong or no answer, pass or time out) draws 3. If you have no normal card to put down, name a footballer for the table as it is.</li>
-      <li><b>Winning with a power card:</b> if a Yellow or Red Card is your last card, play it on your turn: the next player draws and you win. If Intercept is your last card, take someone's turn and name a footballer who fits the three cards on the table: ✓ you win; wrong or no answer, you draw 3.</li>
+      <li><b>Winning with a power card:</b> if a Yellow Card, Red Card or Switch Play is your last card, play it on your turn and you win (the next player still draws for a Yellow or Red Card). If Intercept is your last card, take someone's turn and name a footballer who fits the three cards on the table: ✓ you win; wrong or no answer, you draw 3.</li>
     </ul>
     <h3>Just for fun</h3>
     <ul>
       <li>Pick your shirt colour and number in the lobby.</li>
       <li>Tap 🔊 to turn the sounds off or on.</li>
+      <li>The cat and goose beside the table cheer for right answers, and sometimes they fight after a wrong one. Click them and they talk back.</li>
       <li>The 🏆 Season table adds up points from every game night hosted on the room creator's device.</li>
       <li>Tap 😂 🔥 🤔 above your cards and it floats up from your seat.</li>
       <li>Three right answers in a row puts 🔥 next to your name.</li>
@@ -260,6 +264,6 @@
   </form>
 </dialog>
 
-<script type="module" src="app.js?v=14"></script>
+<script type="module" src="app.js?v=16"></script>
 </body>
 </html>

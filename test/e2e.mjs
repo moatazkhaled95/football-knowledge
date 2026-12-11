@@ -112,6 +112,11 @@ try {
   await b.click('[data-react="🔥"]');
   for (const pg of [host, a, b]) await pg.waitForSelector('.reaction', { timeout: 5000 });
   step('Ben’s 🔥 floated up on all three screens');
+  // clicking the cat or goose makes a noise for the clicker only
+  await b.click('.mascot.cat'); await b.click('.mascot.goose');
+  await b.waitForFunction(() => document.querySelector('.mascot.cat .bubble').textContent === 'meow!' && document.querySelector('.mascot.goose .bubble').textContent === 'HONK!', { timeout: 5000 });
+  if (await a.$eval('.mascot.cat .bubble', e => e.textContent)) throw new Error('other players see the click');
+  step('cat and goose talk back for the one who clicked, nobody else');
   for (const [w, h] of [[1920, 1080], [1366, 768], [1024, 700], [820, 1180]]) {
     await host.setViewport({ width: w, height: h }); await sleep(400);
     const ring = await host.$eval('.game-ring', e => { const r = e.getBoundingClientRect(); return [Math.round(r.width), Math.round(r.height)]; });
@@ -122,6 +127,9 @@ try {
     });
     console.log(`  table at ${w}x${h}: ${ring.join('x')}, seats covering cards: ${hits}`);
     if (hits) throw new Error('seat covers a card at ' + w + 'x' + h);
+    // the cat and goose must not sit on the table, the hand, the clock or the buttons
+    const clash = await host.evaluate(() => { const m = document.querySelector('#mascots').getBoundingClientRect(); return [...document.querySelectorAll('.game-ring, #hand, #clock, .pause-btn, .undo-btn, .banner')].filter(e => { const r = e.getBoundingClientRect(); return r.width && m.left < r.right && m.right > r.left && m.top < r.bottom && m.bottom > r.top; }).map(e => e.id || e.className); });
+    if (clash.length) throw new Error('cat and goose overlap ' + clash + ' at ' + w + 'x' + h);
     await host.screenshot({ path: `shot-table-${w}.png` });
   }
   await host.setViewport({ width: 1280, height: 860 }); await sleep(300);
@@ -139,7 +147,7 @@ try {
   await waitText(b, '#banner', starter === 'Ben' ? "t.startsWith('Your turn')" : `t.includes('${starter}')`);
   step(`${starter} was picked at random to start; Ben's screen agrees`);
 
-  let turns = 0, didLate = false, didWrong = false, didRefresh = false, didHostReload = false, didIntercept = false, didRef = false, didPause = false, didUndo = false;
+  let turns = 0, didLate = false, didWrong = false, didRefresh = false, didHostReload = false, didIntercept = false, didRef = false, didPause = false, didUndo = false, didExtra = false, didSwitch = false;
   while (turns < 90) {
     st = await hostState();
     if (st.phase === 'over') break;
@@ -152,10 +160,20 @@ try {
       await pg.$eval(`#hand [data-card="${card}"]`, el => el.scrollIntoView({ block: 'center', inline: 'center' }));
       await sleep(150);
       await pg.click(`#hand [data-card="${card}"]`);
-      await pg.waitForSelector('#powerBtn:not([hidden])', { timeout: 5000 });
-      const label = await pg.$eval('#powerBtn', b => b.textContent);
-      await pg.click('#powerBtn');
-      return label;
+      if (G.cardKey(card) === 'I') { // only Intercept has a button
+        await pg.waitForSelector('#powerBtn:not([hidden])', { timeout: 5000 });
+        const label = await pg.$eval('#powerBtn', b => b.textContent);
+        await pg.click('#powerBtn');
+        return label;
+      }
+      // everything else lights up the Power slot: tap it
+      await pg.waitForSelector('.pslot.target', { timeout: 5000 });
+      if (await pg.$('#powerBtn:not([hidden])')) throw new Error('power button shown for ' + G.cardName(card));
+      await pg.$eval('.pslot.target', el => el.scrollIntoView({ block: 'center', inline: 'center' }));
+      await pg.screenshot({ path: `shot-power-${G.cardKey(card)}.png` });
+      await sleep(150);
+      await pg.click('.pslot.target');
+      return G.cardName(card);
     };
     // intercept: another player steals this turn
     const thief = didLate && !didIntercept && st.players.find(x => x.id !== cur.id && x.hand.length > 1 && pow(x, 'I'));
@@ -165,10 +183,31 @@ try {
       step(`${thief.name} pressed “${label}” and took the turn`);
       didIntercept = true; await sleep(400); continue;
     }
+    // Extra Time: +15 seconds, and play carries on with the same player
+    const extra = !didExtra && st.icp !== cur.id && cur.hand.length > 2 && pow(cur, 'X');
+    if (extra) {
+      const d0 = st.deadline;
+      await tapPower(page, extra); await sleep(600);
+      const s2 = await hostState();
+      if (s2.deadline - d0 < 14000 || s2.phase !== 'play' || s2.players[s2.cur].id !== cur.id) throw new Error('extra time did not add 15 seconds');
+      step(`${cur.name} played Extra Time on the Power slot: +15 seconds, still their turn`);
+      didExtra = true; await sleep(300); continue;
+    }
+    // Switch Play: the direction flips
+    const swp = !didSwitch && st.icp !== cur.id && cur.hand.length > 2 && pow(cur, 'S');
+    if (swp) {
+      const dir0 = st.dir || 1;
+      await tapPower(page, swp); await sleep(700);
+      const s2 = await hostState();
+      if (s2.dir !== -dir0) throw new Error('direction did not flip');
+      await waitText(host, '#pileN', dir0 === 1 ? "t.includes('anticlockwise')" : "t.includes('↻')");
+      step(`${cur.name} played Switch Play: now going ${s2.dir === 1 ? 'clockwise' : 'anticlockwise'}`);
+      didSwitch = true; turns++; await sleep(300); continue;
+    }
     // yellow / red card
     const ref = !didRef && st.icp !== cur.id && cur.hand.length > 2 && (pow(cur, 'Y') || pow(cur, 'R'));
     if (ref) {
-      const target = st.players[(st.cur + 1) % st.players.length], before = target.hand.length, n = G.cardKey(ref) === 'Y' ? 2 : 3;
+      const target = st.players[(st.cur + (st.dir || 1) + st.players.length) % st.players.length], before = target.hand.length, n = G.cardKey(ref) === 'Y' ? 2 : 3;
       const label = await tapPower(page, ref);
       await a.waitForSelector('.moment .slam', { timeout: 5000 });
       await sleep(700);
@@ -266,8 +305,10 @@ try {
       console.log('  Ben ✗ wrong');
       await sleep(500);
       const after = (await hostState()).players.find(p => p.name === 'Ben').hand.length;
-      if (after !== before + 2) throw new Error(`penalty not applied: ${before} -> ${after}`);
+      if (after !== before + (st.icp === cur.id ? 3 : 2)) throw new Error(`penalty not applied: ${before} -> ${after}`); // an Intercept turn costs 3
       step('wrong answer → Ben drew 2');
+      await host.waitForFunction(() => ['fight', 'sad'].includes(document.querySelector('#mascots').dataset.mood), { timeout: 5000 });
+      step('the cat and goose reacted to the wrong answer: ' + await host.$eval('#mascots', e => e.dataset.mood));
       didWrong = true;
     } else if (f) {
       await verdict(cur.id, 'right');
@@ -317,7 +358,7 @@ try {
   await b.$eval('#season button[value=close]', el => el.click());
   step('season table: ' + season.join(' | '));
   // every sound plays without errors, and mute is remembered
-  await a.evaluate(async () => { const s = await import('./sound.js?v=14'); s.unlock(); for (const n of ['whistle', 'cheer', 'boo', 'tick', 'fulltime']) s.play(n); });
+  await a.evaluate(async () => { const s = await import('./sound.js?v=16'); s.unlock(); for (const n of ['whistle', 'cheer', 'boo', 'tick', 'fulltime']) s.play(n); });
   await a.$eval('#game [data-mute]', el => el.click());
   if (await a.evaluate(() => localStorage.getItem('fk_muted')) !== '1') throw new Error('mute not saved');
   step('sounds play, mute works');
