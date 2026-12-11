@@ -83,7 +83,7 @@ for (let g = 0; g < 300; g++) {
       const d0 = st.deadline;
       G.play(st, p, card(p, 'X'), now);
       if (st.deadline !== d0 + 15000 || st.phase !== 'play' || st.players[st.cur] !== p) throw new Error('extra time');
-      expectFail(() => G.play(st, p, card(p, 'X') || 'pow.X.99', now)); // once a turn
+      if (p.hand.length > 1 || !card(p, 'X')) expectFail(() => G.play(st, p, card(p, 'X') || 'pow.X.99', now)); // once a turn (a last Extra Time wins)
       stats.extra = (stats.extra || 0) + 1;
       continue;
     } else if (st.icp !== p.id && p.hand.length > 1 && (card(p, 'Y') || card(p, 'R')) && roll < 0.5) {
@@ -454,10 +454,10 @@ console.log('Spain/CB/ARG:', G.solutions({ ...ex, in: 'in.ES.1' }).map(p => p.na
     expectFail(() => G.play(t.st, t.ps[1], 'pow.X.3', 0)); // card already played
     const u = setup(3); u.st.cur = 1; u.st.icp = u.ps[1].id; u.ps[1].hand = ['pow.X.3', 'nat.ARG.8'];
     expectFail(() => G.play(u.st, u.ps[1], 'pow.X.3', 0)); // no power cards after an Intercept
-    // last card: no win, draw 1, keep the card, turn moves on
+    // last card: it wins, like a Yellow or Red Card
     const w = setup(3); w.st.cur = 1; w.ps[1].hand = ['pow.X.3'];
     G.play(w.st, w.ps[1], 'pow.X.3', 0);
-    if (w.st.phase !== 'play' || w.st.cur !== 2 || w.ps[1].hand.length !== 2 || !w.ps[1].hand.includes('pow.X.3') || w.st.discard.includes('pow.X.3')) throw new Error('extra time as the last card');
+    if (w.st.phase !== 'over' || w.st.winnerId !== w.ps[1].id || w.ps[1].hand.length !== 0) throw new Error('extra time as the last card');
     // undo gives the clock back too
     const z = setup(3); z.st.cur = 0; z.ps[0].hand = ['pow.X.1', 'nat.ARG.9', 'nat.ARG.8'];
     G.play(z.st, z.ps[0], 'pow.X.1', 0); G.play(z.st, z.ps[0], 'nat.ARG.9', 0);

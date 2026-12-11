@@ -1,9 +1,9 @@
 // Football Knowledge — UI + peer-to-peer networking.
 // The room creator's browser is the "host": it holds the full game state and runs the rules (core.js).
 // Everyone else connects to it over WebRTC (PeerJS) and only ever receives their own view.
-import * as G from './core.js?v=19';
-import * as sound from './sound.js?v=19';
-import * as mascots from './mascots.js?v=19';
+import * as G from './core.js?v=20';
+import * as sound from './sound.js?v=20';
+import * as mascots from './mascots.js?v=20';
 
 const SEASON_KEY = 'fk_season';
 const PREFIX = 'fk-knowledge-v1-';
@@ -515,7 +515,7 @@ function renderGame() {
     else if (h.kind === 'pass') { cls = 'bad'; line = `${who} passed, drew ${h.draw}`; }
     else if (h.kind === 'yellow' || h.kind === 'red') { cls = 'bad'; line = `${who} showed ${esc(h.target)} a ${h.kind} card: drew ${h.draw}`; }
     else if (h.kind === 'switch') { line = `${who} switched play`; }
-    else if (h.kind === 'extra') { if (h.draw != null) { cls = 'bad'; line = `${who} can’t win with Extra Time, drew ${h.draw}`; } else line = `${who} used Extra Time (+15s)`; }
+    else if (h.kind === 'extra') { if (h.draw != null) { cls = 'bad'; line = `${who} can’t win with Extra Time, drew ${h.draw}`; } else if (h.win) line = `${who} won with Extra Time`; else line = `${who} used Extra Time (+15s)`; }
     else if (h.kind === 'undo') { line = `${who} asked to undo, and the last move was undone`; }
     else if (h.kind === 'intercept') { line = `${who} intercepted ${esc(h.target)}${h.returned ? `, ${esc(h.target)} took back ${esc(G.cardName(h.returned))}` : ''}`; }
     else line = esc(h.kind);
@@ -655,7 +655,7 @@ const POWER_INFO = {
   Y: ['البطاقة الصفراء', ['العبها في <b>دورك أنت</b> بدلًا من بطاقة عادية.', 'اللاعب التالي على الطاولة يسحب <b>بطاقتين</b>.', 'ينتهي دورك فورًا، ولا تحتاج أن تقول اسم لاعب.']],
   R: ['البطاقة الحمراء', ['العبها في <b>دورك أنت</b> بدلًا من بطاقة عادية.', 'اللاعب التالي على الطاولة يسحب <b>3 بطاقات</b>.', 'ينتهي دورك فورًا، ولا تحتاج أن تقول اسم لاعب.']],
   S: ['بطاقة تبديل الاتجاه (Switch Play)', ['العبها في <b>دورك أنت</b> بدلًا من بطاقة عادية.', 'يتغير اتجاه اللعب: من اتجاه عقارب الساعة إلى عكسه، أو العكس.', 'ينتهي دورك فورًا، ويذهب الدور إلى اللاعب الذي على الجانب الآخر منك.', 'البطاقة الصفراء والحمراء بعدها تصيب اللاعب التالي في الاتجاه الجديد.', 'ولا تحتاج أن تقول اسم لاعب. يمكنك الفوز بها إذا كانت <b>آخر بطاقة</b> معك.']],
-  X: ['بطاقة الوقت الإضافي (Extra Time)', ['العبها في <b>دورك أنت</b> <b>قبل</b> أن تلعب بطاقتك، لتضيف <b>15 ثانية</b> إلى وقتك.', 'مرة واحدة فقط في الدور الواحد.', 'لا يمكنك استخدامها بعد أن تلعب بطاقة، ولا بعد انتهاء الوقت، ولا بعد الاعتراض (Intercept).', 'إذا كانت <b>آخر بطاقة</b> معك فلا تفوز بها: تسحب <b>بطاقة واحدة</b> ويذهب الدور إلى اللاعب التالي، وتبقى البطاقة معك.']],
+  X: ['بطاقة الوقت الإضافي (Extra Time)', ['العبها في <b>دورك أنت</b> <b>قبل</b> أن تلعب بطاقتك، لتضيف <b>15 ثانية</b> إلى وقتك.', 'مرة واحدة فقط في الدور الواحد.', 'لا يمكنك استخدامها بعد أن تلعب بطاقة، ولا بعد انتهاء الوقت، ولا بعد الاعتراض (Intercept).', 'إذا كانت <b>آخر بطاقة</b> معك فإنك <b>تفوز</b> بها مثل البطاقة الصفراء أو الحمراء.']],
   I: ['بطاقة الاعتراض (Intercept)', ['العبها في <b>دور لاعب آخر</b>، ولا تنتظر دورك.', 'بينما يختار بطاقته أو قبل أن يجيب، اضغط زر <b>Intercept!</b> فيُسحب منه الدور: أنت تلعب بطاقة وتقول اسم لاعب كرة بدلًا منه.', 'إذا كان قد لعب بطاقته بالفعل، تعود البطاقة إلى يده وترجع الطاولة كما كانت، ولا يسحب أي بطاقة.', 'بعد ذلك يكمل اللعب حول الطاولة من مقعدك.', 'بعد الاعتراض <b>لا يمكنك لعب أي بطاقة قوة</b> في نفس الدور.', 'إن أخطأت أو لم تُجب أو مررت أو انتهى الوقت تسحب <b>3 بطاقات</b>. وإن لم تكن معك بطاقة عادية تجيب على البطاقات الموجودة على الطاولة.', 'لا يمكنك أن تعترض دورك أنت.']],
 };
 const POWER_COMMON = 'يمكنك الفوز ببطاقة قوة إذا كانت آخر بطاقة معك: الصفراء أو الحمراء أو تبديل الاتجاه تفوز بها فورًا (الوقت الإضافي لا تفوز بها). وبطاقة الاعتراض تأخذ بها الدور وتقول اسم لاعب يناسب البطاقات الموجودة على الطاولة: إن كانت إجابتك صحيحة تفوز، وإن أخطأت أو لم تُجب تسحب <b>3 بطاقات</b>. بطاقات القوة التي تُلعب تظهر في الخانة الرابعة على الطاولة ليراها الجميع.';
@@ -756,7 +756,6 @@ async function playSelected() {
   if (r.error) { renderGame(); return; }
   const k = G.cardKey(card);
   if (k === 'I' && bare) feedback(`You intercepted! Name a footballer who fits the table${last ? ' to win' : ''}. Miss and you draw 3.`, 'good');
-  else if (last && k === 'X') feedback('Extra Time can’t win the game. You drew 1 card and the turn moves on.', 'bad');
   else if (last && G.cardCat(card) === 'pow') feedback('You won with your last card!', 'good');
   else if (G.cardCat(card) !== 'pow') feedback(`You played ${G.cardName(card)}.`, 'info');
   else if (k === 'I') feedback('You intercepted! Put down a normal card. Miss and you draw 3.', 'good');

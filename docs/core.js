@@ -20,7 +20,7 @@ export const POSITIONS = {
 };
 export const SPECIAL_POS = { K:'Captained a club or their national team', W:'In a World Cup-winning squad', E:'In a European Championship-winning squad', A:'In a Copa América-winning squad', L:'Won a top-flight national league title', C:'Won a main national cup (FA Cup, Copa del Rey, Coppa Italia, DFB-Pokal…)', RET:'Has retired from playing', O30:'Is 30 or older today' };
 export const POWERS = { Y:'Yellow Card', R:'Red Card', S:'Switch Play', X:'Extra Time', I:'Intercept' };
-export const POWER_TEXT = { Y:'The next player draws 2 cards. Ends your turn.', R:'The next player draws 3 cards. Ends your turn.', S:'Reverses the direction of play. Ends your turn.', X:'Adds 15 seconds to your clock. Play it before your card, once per turn. As your last card it can’t win: you draw 1.', I:'Take over someone else’s turn. No power cards after it, and a miss draws 3.' };
+export const POWER_TEXT = { Y:'The next player draws 2 cards. Ends your turn.', R:'The next player draws 3 cards. Ends your turn.', S:'Reverses the direction of play. Ends your turn.', X:'Adds 15 seconds to your clock. Play it before your card, once per turn. As your last card it wins.', I:'Take over someone else’s turn. No power cards after it, and a miss draws 3.' };
 export const isSpecial = k => Object.prototype.hasOwnProperty.call(SPECIAL_POS, k);
 export const NATS = {
   BRA:'Brazilian', ARG:'Argentinian', FRA:'French', ENG:'English', ESP:'Spanish', GER:'German', POR:'Portuguese', NED:'Dutch',
@@ -1612,9 +1612,14 @@ function playPower(st, p, cardId, now) {
   if (k === 'X') { // Extra Time: more clock, before you play your card
     if (cur.id !== p.id) fail('It’s not your turn.');
     if (st.phase !== 'play') fail('Extra Time only works before you play your card.');
+    if (p.hand.length === 1) { // as your last card it wins, like a Yellow or Red Card
+      p.hand.splice(i, 1); st.discard.push(cardId); st.power = { card: cardId, pid: p.id };
+      log(st, { kind: 'extra', pid: p.id, name: p.name, win: true, table: { ...st.table } });
+      finish(st, p.id);
+      emit(st, { kind: 'win', pid: p.id, text: `${p.name} played Extra Time as their last card and wins!` });
+      return;
+    }
     if (st.extraUsed) fail('You already used Extra Time this turn.');
-    // as your last card it can't win: you draw 1, keep the card, and the turn moves on
-    if (p.hand.length === 1) return penalty(st, p, 1, 'extra', `${p.name} can’t win with Extra Time.`, now);
     p.hand.splice(i, 1); st.discard.push(cardId); st.power = { card: cardId, pid: p.id };
     st.deadline += EXTRA_MS; st.extraUsed = true;
     log(st, { kind: 'extra', pid: p.id, name: p.name, table: { ...st.table } });
