@@ -63,14 +63,14 @@ function crowd(at, length, { voices, pitch, glide, vowel, level, hold = 0 }) {
   }
 }
 const cheering = (at, length) => {
-  crowd(at, length, { voices: 45, pitch: [220, 520], glide: 1.15, vowel: [[750, 4, 1], [1150, 5, 0.6]], level: 5 });
+  crowd(at, length, { voices: 45, pitch: [220, 520], glide: 1.15, vowel: [[750, 4, 1], [1150, 5, 0.6]], level: 3.5, hold: 0.6 });
 };
 const booing = (at, length) => crowd(at, length, { voices: 35, pitch: [95, 210], glide: 0.85, vowel: [[320, 5, 1], [750, 7, 0.6]], level: 9, hold: 0.7 });
 
 const SOUNDS = {
   whistle: t => tone('square', 2300, 2300, t, 0.45, 0.07, 28),
   fulltime: t => { for (const [d, len] of [[0, 0.25], [0.35, 0.25], [0.7, 0.8]]) tone('square', 2300, 2300, t + d, len, 0.07, 28); cheering(t + 0.9, 2.8); },
-  cheer: t => cheering(t, 1.8),
+  cheer: t => cheering(t, 3.2),
   boo: t => booing(t, 3),
   tick: t => tone('square', 1000, 900, t, 0.07, 0.06),
 };
