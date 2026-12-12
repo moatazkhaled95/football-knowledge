@@ -1,9 +1,9 @@
 // Football Knowledge — UI + peer-to-peer networking.
 // The room creator's browser is the "host": it holds the full game state and runs the rules (core.js).
 // Everyone else connects to it over WebRTC (PeerJS) and only ever receives their own view.
-import * as G from './core.js?v=20';
-import * as sound from './sound.js?v=20';
-import * as mascots from './mascots.js?v=20';
+import * as G from './core.js?v=21';
+import * as sound from './sound.js?v=21';
+import * as mascots from './mascots.js?v=21';
 
 const SEASON_KEY = 'fk_season';
 const PREFIX = 'fk-knowledge-v1-';
@@ -486,7 +486,7 @@ function renderGame() {
   if (pbCard) {
     const k = G.cardKey(pbCard);
     const last = v.hand.length === 1;
-    pb.textContent = `Intercept ${curName}${last ? ' to win' : ''}!`;
+    pb.textContent = isMyTurn ? 'Play Intercept to win!' : `Intercept ${curName}${last ? ' to win' : ''}!`;
     pb.className = 'btn small power-' + k;
     pb.dataset.card = pbCard;
     pb.hidden = false;
@@ -494,7 +494,7 @@ function renderGame() {
   $('#handHint').textContent = selected
     ? (G.cardCat(selected) === 'pow' ? G.POWER_TEXT[G.cardKey(selected)] + (G.cardKey(selected) === 'I' ? '' : ' Tap the highlighted Power slot to play it, or tap the card again to unchoose it.') : `Tap the highlighted ${G.CATS[G.cardCat(selected)].label} slot to play it, or tap the card again to unchoose it.`)
     : v.phase === 'play' && isMyTurn ? 'Pick a card to play.'
-    : interceptCard ? `You can intercept ${curName} right now.` : '';
+    : interceptCard ? (isMyTurn ? 'Play your last card, Intercept, and name a footballer for the table to win.' : `You can intercept ${curName} right now.`) : '';
   if (!selected && v.icp === myPid && v.phase === 'play') $('#handHint').textContent = 'Put down a normal card. Power cards are locked, and a miss draws 3.';
   if (v.paused) $('#handHint').textContent = '';
   $('#giveUp').textContent = `Don’t play: pass (draw ${v.icp === myPid ? 3 : 1})`;
@@ -517,7 +517,7 @@ function renderGame() {
     else if (h.kind === 'switch') { line = `${who} switched play`; }
     else if (h.kind === 'extra') { if (h.draw != null) { cls = 'bad'; line = `${who} can’t win with Extra Time, drew ${h.draw}`; } else if (h.win) line = `${who} won with Extra Time`; else line = `${who} used Extra Time (+15s)`; }
     else if (h.kind === 'undo') { line = `${who} asked to undo, and the last move was undone`; }
-    else if (h.kind === 'intercept') { line = `${who} intercepted ${esc(h.target)}${h.returned ? `, ${esc(h.target)} took back ${esc(G.cardName(h.returned))}` : ''}`; }
+    else if (h.kind === 'intercept') { line = h.own ? `${who} played Intercept as their last card` : `${who} intercepted ${esc(h.target)}${h.returned ? `, ${esc(h.target)} took back ${esc(G.cardName(h.returned))}` : ''}`; }
     else line = esc(h.kind);
     return `<li class="${cls}">${line}<span class="combo">${esc(combo)}</span></li>`;
   }).join('') : '<li class="empty">Every turn will appear here.</li>';
@@ -656,7 +656,7 @@ const POWER_INFO = {
   R: ['البطاقة الحمراء', ['العبها في <b>دورك أنت</b> بدلًا من بطاقة عادية.', 'اللاعب التالي على الطاولة يسحب <b>3 بطاقات</b>.', 'ينتهي دورك فورًا، ولا تحتاج أن تقول اسم لاعب.']],
   S: ['بطاقة تبديل الاتجاه (Switch Play)', ['العبها في <b>دورك أنت</b> بدلًا من بطاقة عادية.', 'يتغير اتجاه اللعب: من اتجاه عقارب الساعة إلى عكسه، أو العكس.', 'ينتهي دورك فورًا، ويذهب الدور إلى اللاعب الذي على الجانب الآخر منك.', 'البطاقة الصفراء والحمراء بعدها تصيب اللاعب التالي في الاتجاه الجديد.', 'ولا تحتاج أن تقول اسم لاعب. يمكنك الفوز بها إذا كانت <b>آخر بطاقة</b> معك.']],
   X: ['بطاقة الوقت الإضافي (Extra Time)', ['العبها في <b>دورك أنت</b> <b>قبل</b> أن تلعب بطاقتك، لتضيف <b>15 ثانية</b> إلى وقتك.', 'مرة واحدة فقط في الدور الواحد.', 'لا يمكنك استخدامها بعد أن تلعب بطاقة، ولا بعد انتهاء الوقت، ولا بعد الاعتراض (Intercept).', 'إذا كانت <b>آخر بطاقة</b> معك فإنك <b>تفوز</b> بها مثل البطاقة الصفراء أو الحمراء.']],
-  I: ['بطاقة الاعتراض (Intercept)', ['العبها في <b>دور لاعب آخر</b>، ولا تنتظر دورك.', 'بينما يختار بطاقته أو قبل أن يجيب، اضغط زر <b>Intercept!</b> فيُسحب منه الدور: أنت تلعب بطاقة وتقول اسم لاعب كرة بدلًا منه.', 'إذا كان قد لعب بطاقته بالفعل، تعود البطاقة إلى يده وترجع الطاولة كما كانت، ولا يسحب أي بطاقة.', 'بعد ذلك يكمل اللعب حول الطاولة من مقعدك.', 'بعد الاعتراض <b>لا يمكنك لعب أي بطاقة قوة</b> في نفس الدور.', 'إن أخطأت أو لم تُجب أو مررت أو انتهى الوقت تسحب <b>3 بطاقات</b>. وإن لم تكن معك بطاقة عادية تجيب على البطاقات الموجودة على الطاولة.', 'لا يمكنك أن تعترض دورك أنت.']],
+  I: ['بطاقة الاعتراض (Intercept)', ['العبها في <b>دور لاعب آخر</b>، ولا تنتظر دورك.', 'بينما يختار بطاقته أو قبل أن يجيب، اضغط زر <b>Intercept!</b> فيُسحب منه الدور: أنت تلعب بطاقة وتقول اسم لاعب كرة بدلًا منه.', 'إذا كان قد لعب بطاقته بالفعل، تعود البطاقة إلى يده وترجع الطاولة كما كانت، ولا يسحب أي بطاقة.', 'بعد ذلك يكمل اللعب حول الطاولة من مقعدك.', 'بعد الاعتراض <b>لا يمكنك لعب أي بطاقة قوة</b> في نفس الدور.', 'إن أخطأت أو لم تُجب أو مررت أو انتهى الوقت تسحب <b>3 بطاقات</b>. وإن لم تكن معك بطاقة عادية تجيب على البطاقات الموجودة على الطاولة.', 'إذا كانت <b>آخر بطاقة</b> معك يمكنك لعبها في دورك أنت: تجيب على البطاقات الموجودة على الطاولة، فإن كانت إجابتك صحيحة فزت، وإلا سحبت 3 بطاقات.']],
 };
 const POWER_COMMON = 'يمكنك الفوز ببطاقة قوة إذا كانت آخر بطاقة معك: الصفراء أو الحمراء أو تبديل الاتجاه تفوز بها فورًا (الوقت الإضافي لا تفوز بها). وبطاقة الاعتراض تأخذ بها الدور وتقول اسم لاعب يناسب البطاقات الموجودة على الطاولة: إن كانت إجابتك صحيحة تفوز، وإن أخطأت أو لم تُجب تسحب <b>3 بطاقات</b>. بطاقات القوة التي تُلعب تظهر في الخانة الرابعة على الطاولة ليراها الجميع.';
 function openInfo(k) {
@@ -746,7 +746,7 @@ function usable(id) {
   const v = view, mine = v.cur === myPid;
   if (G.cardCat(id) !== 'pow') return v.phase === 'play' && mine;
   if (v.icp === myPid) return false; // no power cards on a turn taken with Intercept
-  if (G.cardKey(id) === 'I') return ['play', 'answer', 'judge'].includes(v.phase) && !mine;
+  if (G.cardKey(id) === 'I') return mine ? (v.phase === 'play' && v.hand.length === 1) : ['play', 'answer', 'judge'].includes(v.phase); // on your own turn only as your last card
   if (G.cardKey(id) === 'X') return v.phase === 'play' && mine && !v.extraUsed; // before your card, once a turn
   return v.phase === 'play' && mine;
 }

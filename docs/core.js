@@ -20,7 +20,7 @@ export const POSITIONS = {
 };
 export const SPECIAL_POS = { K:'Captained a club or their national team', W:'In a World Cup-winning squad', E:'In a European Championship-winning squad', A:'In a Copa América-winning squad', L:'Won a top-flight national league title', C:'Won a main national cup (FA Cup, Copa del Rey, Coppa Italia, DFB-Pokal…)', RET:'Has retired from playing', O30:'Is 30 or older today' };
 export const POWERS = { Y:'Yellow Card', R:'Red Card', S:'Switch Play', X:'Extra Time', I:'Intercept' };
-export const POWER_TEXT = { Y:'The next player draws 2 cards. Ends your turn.', R:'The next player draws 3 cards. Ends your turn.', S:'Reverses the direction of play. Ends your turn.', X:'Adds 15 seconds to your clock. Play it before your card, once per turn. As your last card it wins.', I:'Take over someone else’s turn. No power cards after it, and a miss draws 3.' };
+export const POWER_TEXT = { Y:'The next player draws 2 cards. Ends your turn.', R:'The next player draws 3 cards. Ends your turn.', S:'Reverses the direction of play. Ends your turn.', X:'Adds 15 seconds to your clock. Play it before your card, once per turn. As your last card it wins.', I:'Take over someone else’s turn. No power cards after it, and a miss draws 3. As your last card you can also play it on your own turn: name a footballer for the table to win.' };
 export const isSpecial = k => Object.prototype.hasOwnProperty.call(SPECIAL_POS, k);
 export const NATS = {
   BRA:'Brazilian', ARG:'Argentinian', FRA:'French', ENG:'English', ESP:'Spanish', GER:'German', POR:'Portuguese', NED:'Dutch',
@@ -1581,6 +1581,13 @@ function playPower(st, p, cardId, now) {
   if (i < 0) fail('That card isn’t in your hand.');
   const cur = st.players[st.cur];
   if (st.icp === p.id) fail('You used Intercept: no power cards for the rest of this turn.');
+  if (k === 'I' && cur.id === p.id && st.phase === 'play' && p.hand.length === 1) { // your last card, on your own turn: answer the table as it is
+    p.hand.splice(i, 1); st.discard.push(cardId); st.power = { card: cardId, pid: p.id };
+    st.icp = p.id; st.icpCard = cardId; st.phase = 'answer'; st.lastPlay = null; st.votes = {};
+    log(st, { kind: 'intercept', pid: p.id, name: p.name, own: true, table: { ...st.table } });
+    emit(st, { kind: 'intercept', pid: p.id, text: `${p.name} played Intercept as their last card and answers the table. A right answer wins!`, bad: true });
+    return;
+  }
   if (k === 'I') {
     if (!['play', 'answer', 'judge'].includes(st.phase)) fail('You can only intercept during someone else’s turn.');
     if (cur.id === p.id) fail('You can’t intercept your own turn.');

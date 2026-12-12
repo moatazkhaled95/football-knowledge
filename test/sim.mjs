@@ -64,7 +64,7 @@ for (let g = 0; g < 300; g++) {
     const interceptor = st.players.find(x => x.id !== p.id && x.hand.length > 1 && x.hand.some(c => c === c && G.cardCat(c) === 'pow' && G.cardKey(c) === 'I'));
     const card = (pl, k) => pl.hand.find(c => G.cardCat(c) === 'pow' && G.cardKey(c) === k);
     // power cards that must be refused
-    if (card(p, 'I')) expectFail(() => G.play(st, p, card(p, 'I'), now)); // own turn
+    if (card(p, 'I') && (p.hand.length > 1 || st.phase !== 'play' || st.icp === p.id)) expectFail(() => G.play(st, p, card(p, 'I'), now)); // own turn
     const other = st.players.find(x => x.id !== p.id);
     if (card(other, 'Y') && other.hand.length > 1) expectFail(() => G.play(st, other, card(other, 'Y'), now)); // not their turn
     if (interceptor && roll < 0.15) {
@@ -129,7 +129,7 @@ for (let g = 0; g < 300; g++) {
       rule(st, v, now); stats[v === 'right' ? 'correct' : 'wrong']++;
       if (st.phase !== 'over' && v === 'wrong' && p.hand.length !== before + (icp ? 3 : 2)) throw new Error('wrong draw');
     }
-    if (g % 10 === 0 && turns === 15 && st.players.length > 2) {
+    if (g % 10 === 0 && turns === 15 && st.players.length > 2 && st.phase !== 'over') {
       const lp = st.players[st.players.length - 1];
       st.leftCards = (st.leftCards || 0); G.leave(st, lp, now); // hand goes to discard
     }
@@ -463,6 +463,17 @@ console.log('Spain/CB/ARG:', G.solutions({ ...ex, in: 'in.ES.1' }).map(p => p.na
     G.play(z.st, z.ps[0], 'pow.X.1', 0); G.play(z.st, z.ps[0], 'nat.ARG.9', 0);
     G.askUndo(z.st, z.ps[1], 0); G.voteUndo(z.st, z.ps[2], true, 0);
     if (!z.st.extraUsed || z.st.phase !== 'play' || z.st.deadline !== 60000) throw new Error('undo keeps the extra time: ' + z.st.deadline);
+  }
+  { // Intercept as the last card on your own turn: answer the table; right wins, wrong draws 3
+    const { st, ps } = setup(3); st.cur = 1; ps[1].hand = ['pow.I.1', 'nat.ARG.8']; ps[2].hand = ['pow.I.2'];
+    expectFail(() => G.play(st, ps[1], 'pow.I.1', 0)); // two cards: Intercept is for someone else's turn
+    const a = setup(3); a.st.cur = 1; a.ps[1].hand = ['pow.I.1']; a.ps[0].hand = ['nat.ARG.9', 'nat.ARG.7'];
+    G.play(a.st, a.ps[1], 'pow.I.1', 0);
+    if (a.st.phase !== 'answer' || a.st.cur !== 1 || a.st.icp !== a.ps[1].id || a.ps[1].hand.length !== 0) throw new Error('own-turn intercept');
+    expectFail(() => G.play(a.st, a.ps[0], 'nat.ARG.9', 0)); // others can't play a normal card
+    const b = setup(3); b.st.cur = 1; b.ps[1].hand = ['pow.I.1'];
+    G.play(b.st, b.ps[1], 'pow.I.1', 0); G.tick(b.st, b.st.deadline + 1); G.vote(b.st, b.ps[0], 'wrong', 0); G.vote(b.st, b.ps[2], 'wrong', 0); // no answer: the others vote it wrong
+    if (b.ps[1].hand.length !== 3 || b.st.cur !== 2) throw new Error('own-turn intercept miss draws 3: ' + b.ps[1].hand.length + ' cur ' + b.st.cur);
   }
   console.log('switch play + extra time OK');
 }
