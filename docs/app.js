@@ -1,9 +1,9 @@
 // Football Knowledge — UI + peer-to-peer networking.
 // The room creator's browser is the "host": it holds the full game state and runs the rules (core.js).
 // Everyone else connects to it over WebRTC (PeerJS) and only ever receives their own view.
-import * as G from './core.js?v=21';
-import * as sound from './sound.js?v=21';
-import * as mascots from './mascots.js?v=21';
+import * as G from './core.js?v=23';
+import * as sound from './sound.js?v=23';
+import * as mascots from './mascots.js?v=23';
 
 const SEASON_KEY = 'fk_season';
 const PREFIX = 'fk-knowledge-v1-';
@@ -325,8 +325,9 @@ function applyView(v) {
 
 // seats sit round an oval table; seat 0 at the top, then clockwise
 let ringNarrow = false; // set from the table's measured width before seats are drawn
-function seatPos(seat, total) {
-  const a = seat * Math.PI * 2 / total;
+// from: the viewer's own seat, turned to the bottom centre (the table is seen from your chair)
+function seatPos(seat, total, from = null) {
+  const a = from == null ? seat * Math.PI * 2 / total : (seat - from) * Math.PI * 2 / total + Math.PI;
   const narrow = ringNarrow;
   const RX = narrow ? 41 : 41, RY = narrow ? 40 : 36; // half-size of the table edge, in % of the area
   const sx = Math.sin(a), sy = -Math.cos(a);
@@ -387,8 +388,9 @@ function seatsHTML(v) {
   ringNarrow = $('.game-ring').clientWidth < 640;
   const taken = new Set(v.players.map(p => p.seat));
   const total = Math.max(G.seatCount(v), ...v.players.map(p => p.seat + 1));
+  const mine = v.players.find(p => p.id === myPid), from = mine ? mine.seat : null;
   let html = '';
-  for (let s = 0; s < total; s++) if (!taken.has(s)) html += `<div class="seat chair" style="${seatPos(s, total)}" aria-hidden="true"></div>`;
+  for (let s = 0; s < total; s++) if (!taken.has(s)) html += `<div class="seat chair" style="${seatPos(s, total, from)}" aria-hidden="true"></div>`;
   for (const p of v.players) {
     const turn = p.id === v.cur && ['play', 'answer', 'judge'].includes(v.phase);
     const n = esc(p.name);
@@ -414,7 +416,7 @@ function seatsHTML(v) {
       : [p.id === v.hostId ? 'host' : '', p.online ? '' : 'offline'].filter(Boolean).join(' · ');
     const kick = isHost && p.id !== myPid ? `<button type="button" class="kick" data-kick="${esc(p.id)}" aria-label="Remove ${n}" title="Remove ${n}">×</button>` : '';
     const fire = p.streak >= 3 ? `<span class="streak" title="${p.streak} right answers in a row">🔥</span>` : '';
-    html += `<div data-seat-of="${esc(p.id)}" class="seat player judging${turn ? ' turn' : ''}${p.online ? '' : ' offline'}${p.id === myPid ? ' me' : ''}" style="${seatPos(p.seat, total).replace(/left:([^;]+);/, 'left:clamp(calc(var(--sw) / 2 - 10px),$1,calc(100% - var(--sw) / 2 + 10px));')}">
+    html += `<div data-seat-of="${esc(p.id)}" class="seat player judging${turn ? ' turn' : ''}${p.online ? '' : ' offline'}${p.id === myPid ? ' me' : ''}" style="${seatPos(p.seat, total, from).replace(/left:([^;]+);/, 'left:clamp(calc(var(--sw) / 2 - 10px),$1,calc(100% - var(--sw) / 2 + 10px));')}">
       <div class="chip"><span class="mini" title="${p.count} card${p.count === 1 ? '' : 's'}">${p.count}</span><span class="nm">${n}</span>${fire}</div>${jersey(p.kit)}
       <span class="sub">${esc(sub) || '&nbsp;'}</span>${judge}${kick}
     </div>`;

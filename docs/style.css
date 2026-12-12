@@ -522,3 +522,6 @@ dialog::backdrop{background:rgba(5,15,10,.7)}
   .mascot{width:96px}
 }
 @media (max-width:720px){ .mascot{width:70px} .mascots{gap:6px} .fight-cloud{font-size:48px} }
+
+/* you sit at the bottom centre: keep the pile line clear of your own seat */
+@media (min-width:721px){ .game-ring .pile-n{top:-24px} }
