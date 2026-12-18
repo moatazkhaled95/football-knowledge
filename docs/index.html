@@ -10,7 +10,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Anton&family=Barlow:wght@400;500;600;700&family=Barlow+Condensed:wght@500;600;700&display=swap">
-<link rel="stylesheet" href="style.css?v=23">
+<link rel="stylesheet" href="style.css?v=25">
 <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
 </head>
 <body>
@@ -84,7 +84,7 @@
         <span class="label">Time per turn</span>
         <div class="seg" id="timerSeg"></div>
       </div>
-      <p class="hint">Each player gets 7 cards. There are 140 cards in the deck, including 27 power cards. After each answer, the other players vote ✓ or ✗.</p>
+      <p class="hint">Each player gets 7 cards. There are 160 cards in the deck, including 27 power cards. After each answer, the other players vote ✓ or ✗.</p>
       <button class="link" type="button" data-open-rules>Read the rules</button>
       <div class="lobby-extra"><button class="link" type="button" data-open-season>🏆 Season table</button><button class="mute" type="button" data-mute></button></div>
     </section>
@@ -194,6 +194,15 @@
     <p class="hint" id="seasonGames"></p>
     <ol class="final" id="seasonList"></ol>
     <p class="hint">Saved on the room creator's device and kept across game nights. Players are matched by name, so use the same name each time.</p>
+    <div class="season-rename" id="seasonRename" hidden>
+      <span class="label">Someone changed their name?</span>
+      <div class="ask-actions">
+        <select id="renameFrom" aria-label="Old name"></select>
+        <span aria-hidden="true">→</span>
+        <input id="renameTo" maxlength="16" placeholder="New name" aria-label="New name">
+        <button class="btn small" type="button" id="seasonMove">Move points</button>
+      </div>
+    </div>
     <div class="ask-actions">
       <button class="btn" value="close">Close</button>
       <button class="btn cancel" type="button" id="seasonReset" hidden>Clear table</button>
@@ -264,6 +273,6 @@
   </form>
 </dialog>
 
-<script type="module" src="app.js?v=23"></script>
+<script type="module" src="app.js?v=25"></script>
 </body>
 </html>

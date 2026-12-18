@@ -395,6 +395,13 @@ console.log('Spain/CB/ARG:', G.solutions({ ...ex, in: 'in.ES.1' }).map(p => p.na
   const t = G.seasonTable(season);
   if (t.games !== 2 || t.rows.length !== 3 || t.rows[0].points !== 17 || t.rows[1].points !== 17 || t.rows[0].wins !== 1 || t.rows[0].rank !== 1 || t.rows[1].rank !== 1 || t.rows[2].games !== 1) throw new Error('season ' + JSON.stringify(t));
   if (G.seasonTable(null).rows.length) throw new Error('empty season');
+  const before = G.seasonTable(season).rows.map(r => r.name.toLowerCase());
+  const moved = G.seasonTable(G.renameInSeason(season, 'LI', 'za3fran')); // new name: the row is renamed
+  if (moved.rows.length !== before.length || moved.rows.find(r => r.name === 'za3fran')?.points !== 17 || moved.rows.some(r => r.name.toLowerCase() === 'li') || moved.games !== 2) throw new Error('rename ' + JSON.stringify(moved));
+  const merged = G.seasonTable(G.renameInSeason(season, 'li', 'Wiza')); // existing name: the two add up
+  const w = merged.rows.find(r => r.name === 'Wiza');
+  if (merged.rows.length !== before.length - 1 || w?.points !== 34 || w.wins !== 2 || w.games !== 4) throw new Error('merge ' + JSON.stringify(merged));
+  if (G.renameInSeason(season, 'nobody', 'x') !== season || G.renameInSeason(season, 'li', '  ') !== season) throw new Error('rename no-op');
   console.log('season table OK');
 }
 
@@ -407,7 +414,7 @@ console.log('Spain/CB/ARG:', G.solutions({ ...ex, in: 'in.ES.1' }).map(p => p.na
     return { st, ps };
   };
   const power = G.DECK.filter(([c]) => c === 'pow').reduce((s, [, , n]) => s + n, 0);
-  if (power !== 27 || total !== 140) throw new Error('deck counts ' + power + '/' + total);
+  if (power !== 27 || total !== 160) throw new Error('deck counts ' + power + '/' + total);
 
   { // Switch Play: direction flips, the next turn is on the other side, Yellow follows the new direction
     const { st, ps } = setup(4); st.cur = 2; ps[2].hand = ['pow.S.1', 'pow.S.2', 'nat.ARG.9'];

@@ -357,6 +357,20 @@ try {
   await b.screenshot({ path: 'shot-season.png' });
   await b.$eval('#season button[value=close]', el => el.click());
   step('season table: ' + season.join(' | '));
+  // the host can move a player's points to their new name
+  await host.$eval('#game [data-open-season], #over [data-open-season], [data-open-season]', el => el.click());
+  await host.waitForSelector('#season[open]', { timeout: 5000 });
+  await host.select('#renameFrom', 'Ben');
+  await host.type('#renameTo', 'za3fran');
+  await host.$eval('#seasonMove', el => el.click());
+  await host.waitForSelector('#ask[open]', { timeout: 5000 });
+  await host.$eval('#askYes', el => el.click());
+  await host.waitForSelector('#season[open]', { timeout: 5000 });
+  const renamed = await host.$$eval('#seasonList li', els => els.map(e => e.textContent).join(' | '));
+  if (!renamed.includes('za3fran') || renamed.includes('Ben')) throw new Error('season rename: ' + renamed);
+  await host.screenshot({ path: 'shot-season.png' });
+  await host.$eval('#season button[value=close]', el => el.click());
+  step('host moved Ben’s season points to za3fran');
   // every sound plays without errors, and mute is remembered
   await a.evaluate(async () => { const s = await import('./sound.js?v=16'); s.unlock(); for (const n of ['whistle', 'cheer', 'boo', 'tick', 'fulltime']) s.play(n); });
   await a.$eval('#game [data-mute]', el => el.click());

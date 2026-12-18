@@ -1,9 +1,9 @@
 // Football Knowledge — UI + peer-to-peer networking.
 // The room creator's browser is the "host": it holds the full game state and runs the rules (core.js).
 // Everyone else connects to it over WebRTC (PeerJS) and only ever receives their own view.
-import * as G from './core.js?v=23';
-import * as sound from './sound.js?v=23';
-import * as mascots from './mascots.js?v=23';
+import * as G from './core.js?v=25';
+import * as sound from './sound.js?v=25';
+import * as mascots from './mascots.js?v=25';
 
 const SEASON_KEY = 'fk_season';
 const PREFIX = 'fk-knowledge-v1-';
@@ -43,6 +43,13 @@ const FLAGS = {
   BRA: ['h', ['#009c3b', '#ffdf00', '#002776', '#ffdf00', '#009c3b']], ARG: ['h', ['#74acdf', '#fff', '#74acdf']],
   BEL: ['v', ['#111', '#fdda24', '#ef3340']], URU: ['h', ['#fff', '#0038a8', '#fff', '#0038a8', '#fff']],
   CRO: ['h', ['#ff0000', '#fff', '#171796']], EGY: ['h', ['#ce1126', '#fff', '#111']], MAR: ['h', ['#c1272d']],
+  // a third entry is drawn over the stripes (cross, star or crescent)
+  SWE: ['h', ['#006aa7'], '<svg viewBox="0 0 30 20" aria-hidden="true"><path fill="#fecc02" d="M9 0h4v8h17v4H13v8H9v-8H0V8h9z"/></svg>'],
+  SRB: ['h', ['#c6363c', '#0c4076', '#fff']], POL: ['h', ['#fff', '#dc143c']], COL: ['h', ['#fcd116', '#fcd116', '#003893', '#ce1126']],
+  CIV: ['v', ['#f77f00', '#fff', '#009e60']], NGA: ['v', ['#008751', '#fff', '#008751']],
+  SEN: ['v', ['#00853f', '#fdef42', '#e31b23'], '<svg viewBox="0 0 30 20" aria-hidden="true"><polygon fill="#00853f" points="15.0,6.0 15.9,8.7 18.8,8.8 16.5,10.5 17.4,13.2 15.0,11.6 12.6,13.2 13.5,10.5 11.2,8.8 14.1,8.7"/></svg>'], CMR: ['v', ['#007a5e', '#ce1126', '#fcd116'], '<svg viewBox="0 0 30 20" aria-hidden="true"><polygon fill="#fcd116" points="15.0,6.0 15.9,8.7 18.8,8.8 16.5,10.5 17.4,13.2 15.0,11.6 12.6,13.2 13.5,10.5 11.2,8.8 14.1,8.7"/></svg>'],
+  TUR: ['h', ['#e30a17'], '<svg viewBox="0 0 30 20" aria-hidden="true"><circle cx="11" cy="10" r="5" fill="#fff"/><circle cx="12.4" cy="10" r="4" fill="#e30a17"/><polygon fill="#fff" points="18.0,7.2 18.7,9.1 20.7,9.1 19.1,10.3 19.6,12.3 18.0,11.1 16.4,12.3 16.9,10.3 15.3,9.1 17.3,9.1"/></svg>'],
+  ALG: ['v', ['#006233', '#fff'], '<svg viewBox="0 0 30 20" aria-hidden="true"><circle cx="15" cy="10" r="5" fill="#d21034"/><circle cx="16.4" cy="10" r="4" fill="#fff"/><path fill="#fff" d="M15 6h5v8h-5z" opacity="0"/><polygon fill="#d21034" points="16.8,7.4 17.4,9.2 19.3,9.2 17.8,10.3 18.3,12.1 16.8,11.0 15.3,12.1 15.8,10.3 14.3,9.2 16.2,9.2"/></svg>'],
 };
 const PITCH = { GK: [6, 20], CB: [15, 20], RB: [17, 33], LB: [17, 7], DM: [25, 20], CM: [32, 20], AM: [40, 20], RW: [47, 33], LW: [47, 7], ST: [53, 20] };
 function art(id) {
@@ -65,7 +72,7 @@ function art(id) {
   }
   const f = FLAGS[k];
   if (!f) return `<div class="glyph" style="color:var(--ink)">${esc(k)}</div>`;
-  return `<div class="flag ${f[0]}">${f[1].map(col => `<i style="background:${col}"></i>`).join('')}</div>`;
+  return `<div class="flag ${f[0]}">${f[1].map(col => `<i style="background:${col}"></i>`).join('')}${f[2] || ''}</div>`;
 }
 function cardHTML(id, size = 'sm') {
   const c = G.cardCat(id), k = G.cardKey(id);
@@ -629,6 +636,19 @@ function renderSeason() {
   $('#seasonGames').textContent = s?.games ? `${gamesLabel(s.games)} played` : 'No games finished yet.';
   $('#seasonList').innerHTML = (s?.rows || []).map(r => `<li class="${r.rank === 1 ? 'win' : ''}"><span>${placeTag(r.rank)} ${esc(r.name)}</span><span><b>${r.points}</b> pts<span class="wins"> · ${r.wins}W · ${r.games}G</span></span></li>`).join('');
   $('#seasonReset').hidden = !(role === 'host' && s?.games);
+  $('#seasonRename').hidden = !(role === 'host' && s?.rows?.length);
+  // only rebuilt when the names change, so a live update doesn't reset the host's choice
+  const sel = $('#renameFrom'), opts = (s?.rows || []).map(r => r.name).sort((a, b) => a.localeCompare(b)).map(n => `<option>${esc(n)}</option>`).join('');
+  if (sel.dataset.sig !== opts) { sel.innerHTML = opts; sel.dataset.sig = opts; }
+}
+function moveSeasonPoints() {
+  const from = $('#renameFrom').value, to = $('#renameTo').value.replace(/\s+/g, ' ').trim();
+  if (!from || !to) { $('#renameTo').focus(); return; }
+  $('#season').close();
+  ask('Move the points?', `${from}’s points, wins and games move to ${to}. If ${to} is already in the table, they are added together.`, 'Move', () => {
+    store.set(SEASON_KEY, G.renameInSeason(store.get(SEASON_KEY), from, to));
+    $('#renameTo').value = ''; pushViews(); renderSeason(); $('#season').showModal();
+  });
 }
 
 /* ---------------- points & celebration ---------------- */
@@ -701,6 +721,7 @@ document.addEventListener('click', async e => {
   if (t.dataset.mascot) { mascots.poke(t.dataset.mascot); return; }
   if (t.hasAttribute('data-mute')) { sound.setMuted(!sound.isMuted()); renderMute(); sound.unlock(); sound.play('whistle'); return; }
   if (t.hasAttribute('data-open-season')) { renderSeason(); $('#season').showModal(); return; }
+  if (t.id === 'seasonMove') { moveSeasonPoints(); return; }
   if (t.id === 'seasonReset') {
     $('#season').close();
     ask('Clear the season table?', 'All points from every game night are deleted. This can’t be undone.', 'Clear', () => { store.del(SEASON_KEY); pushViews(); });

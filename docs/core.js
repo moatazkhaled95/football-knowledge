@@ -41,6 +41,7 @@ export const DECK = [
   ...['K','W','E','A','L','C','RET','O30'].map(k => ['pos', k, 2]),
   ...['BRA','ARG','FRA','ENG','ESP','GER','POR','NED','ITA'].map(k => ['nat', k, 3]),
   ...['BEL','URU','CRO','EGY','MAR'].map(k => ['nat', k, 2]),
+  ...['SWE','SRB','TUR','SEN','NGA','COL','ALG','POL','CMR','CIV'].map(k => ['nat', k, 2]),
   ['pow', 'Y', 6], ['pow', 'R', 4], ['pow', 'S', 6], ['pow', 'X', 6], ['pow', 'I', 5],
 ];
 export const DECK_SIZE = DECK.reduce((s, d) => s + d[2], 0);
@@ -914,6 +915,35 @@ for (const n of bio.keys()) if (!PLAYERS.some(p => p.name === n)) throw new Erro
 // More footballers from the 2000–2026 era, with every field given explicitly (no league/cup defaults):
 // name | nationality | positions | countries | honours (W E A K L C) | aliases | date of birth | cities | R = retired
 const MORE = `
+Islam Slimani|ALG|ST|PT EN TR FR|C||1988-06-18|LIS IST|
+Yacine Brahimi|ALG|LW AM|FR ES PT|L||1990-02-08||
+Ismaël Bennacer|ALG|CM DM|EN IT FR|L||1997-12-01|LON MIL|
+Sofiane Feghouli|ALG|RW CM|FR ES EN TR|LC||1989-12-26|LON IST|
+Rayan Aït-Nouri|ALG|LB|FR EN|||2001-06-06|MAN|
+Aïssa Mandi|ALG|CB|FR ES|||1991-10-22||
+Amine Gouiri|ALG|ST LW|FR|||2000-02-16||
+Bryan Mbeumo|CMR|RW ST|FR EN|||1999-08-07|LON MAN|
+Joël Matip|CMR|CB|DE EN|LC||1991-08-08|LIV|R
+Eric Maxim Choupo-Moting|CMR|ST|DE EN FR US|LC|choupo moting;choupo|1989-03-23|PAR MUN|
+Rigobert Song|CMR|CB|FR IT EN DE TR|KLC||1976-07-01|LIV LON IST|R
+Vincent Aboubakar|CMR|ST|FR PT TR SA|KLC||1992-01-22|IST|
+André-Frank Zambo Anguissa|CMR|CM|FR EN ES IT|L|anguissa|1995-11-16|LON|
+Gervinho|CIV|RW ST|FR EN IT TR|LC||1987-05-27|LON ROM|
+Sébastien Haller|CIV|ST|FR NL DE EN ES|LC||1994-06-22|LON|
+Nicolas Pépé|CIV|RW|FR EN TR ES|C||1995-05-29|LON|
+Franck Kessié|CIV|CM DM|IT ES SA|L||1996-12-19|MIL BCN|
+Wilfried Zaha|CIV|RW LW|EN TR US|L||1992-11-10|LON MAN IST|
+Jakub Błaszczykowski|POL|RW|DE IT|KLC|kuba|1985-12-14||R
+Arkadiusz Milik|POL|ST|DE NL IT FR|C||1994-02-28|TUR|
+Łukasz Fabiański|POL|GK|EN|C||1985-04-18|LON|
+Jerzy Dudek|POL|GK|NL EN ES|LC||1973-03-23|LIV MAD|R
+Édouard Mendy|SEN|GK|FR EN SA|||1992-03-01|LON|
+Nicolas Jackson|SEN|ST|ES EN DE|L||2001-06-20|LON MUN|
+Demba Ba|SEN|ST|DE EN TR|L||1985-05-25|LON IST|R
+Jay-Jay Okocha|NGA|AM|DE TR FR EN|K|okocha|1973-08-14|IST PAR|R
+Ademola Lookman|NGA|LW ST|EN DE IT ES|||1997-10-20|LON MAD|
+Victor Moses|NGA|RW RB|EN IT TR|LC||1990-12-12|LON LIV MIL IST|
+Alex Iwobi|NGA|CM RW|EN|C||1996-05-03|LON LIV|
 Michael Carrick|ENG|CM DM|EN|LC||1981|LON MAN|R
 Gary Neville|ENG|RB|EN|KLC||1975|MAN|R
 Phil Neville|ENG|LB RB DM|EN|KLC||1977|MAN LIV|R
@@ -1557,6 +1587,17 @@ export function addToSeason(season, result) {
     players[key] = { name: r.name, points: old.points + r.points, wins: old.wins + (r.place === 1 ? 1 : 0), games: old.games + 1 };
   }
   return { games: (season?.games || 0) + 1, players };
+}
+// someone changed their name: move their points to the new one, adding them up if it's already in the table
+export function renameInSeason(season, from, to) {
+  const players = { ...(season?.players || {}) };
+  const oldKey = '~' + String(from).toLowerCase(), old = players[oldKey];
+  const name = String(to || '').trim() && cleanName(to);
+  if (!old || !name) return season;
+  delete players[oldKey];
+  const key = '~' + name.toLowerCase(), had = players[key] || { points: 0, wins: 0, games: 0 };
+  players[key] = { name, points: had.points + old.points, wins: had.wins + old.wins, games: had.games + old.games };
+  return { games: season.games, players };
 }
 export function seasonTable(season) {
   const rows = Object.values(season?.players || {}).sort((a, b) => b.points - a.points || b.wins - a.wins || a.name.localeCompare(b.name));

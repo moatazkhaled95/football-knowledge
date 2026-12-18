@@ -66,6 +66,7 @@ input::placeholder{color:var(--muted)}
 .flag{width:72%;aspect-ratio:3/2;display:flex;border-radius:3px;overflow:hidden;box-shadow:0 0 0 1px rgba(0,0,0,.15)}
 .flag.v{flex-direction:row} .flag.h{flex-direction:column}
 .flag i{flex:1}
+.flag{position:relative} .flag svg{position:absolute;inset:0;width:100%;height:100%}
 .glyph{font-family:var(--display);font-size:calc(var(--w)*.34);line-height:1;color:var(--c-special)}
 .armband{width:calc(var(--w)*.42);aspect-ratio:1;border-radius:50%;border:calc(var(--w)*.035) solid var(--c-special);display:flex;align-items:center;justify-content:center;font-family:var(--display);font-size:calc(var(--w)*.24);color:var(--c-special)}
 .card-name{padding:0 calc(var(--w)*.07) calc(var(--w)*.08);font-family:var(--display);text-transform:uppercase;font-size:calc(var(--w)*.135);line-height:1.02;overflow-wrap:anywhere;min-height:2.1em;display:flex;align-items:flex-end}
@@ -458,6 +459,9 @@ dialog::backdrop{background:rgba(5,15,10,.7)}
 .mute{width:38px;height:34px;border-radius:9px;border:1px solid var(--line-strong);background:rgba(0,0,0,.25);font-size:18px;line-height:1;padding:0}
 .lobby-extra{display:flex;align-items:center;justify-content:space-between;gap:10px}
 #season .final .wins{color:var(--ink-soft)}
+.season-rename{margin:0 0 12px}
+.season-rename .ask-actions{align-items:center;margin-top:6px}
+.season-rename select,.season-rename input{font:inherit;padding:6px 8px;border-radius:8px;border:1px solid var(--ink-soft);background:#fff;color:var(--ink);min-width:0;width:130px}
 
 /* the Power slot lights up for Yellow, Red, Switch Play and Extra Time, just like a category slot */
 .game-ring .pslot.target{border:2px dashed var(--yellow);border-radius:12px;padding-left:4px;background:rgba(244,196,48,.1);cursor:pointer}
