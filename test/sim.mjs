@@ -414,7 +414,7 @@ console.log('Spain/CB/ARG:', G.solutions({ ...ex, in: 'in.ES.1' }).map(p => p.na
     return { st, ps };
   };
   const power = G.DECK.filter(([c]) => c === 'pow').reduce((s, [, , n]) => s + n, 0);
-  if (power !== 27 || total !== 160) throw new Error('deck counts ' + power + '/' + total);
+  if (power !== 27 || total !== 164) throw new Error('deck counts ' + power + '/' + total);
 
   { // Switch Play: direction flips, the next turn is on the other side, Yellow follows the new direction
     const { st, ps } = setup(4); st.cur = 2; ps[2].hand = ['pow.S.1', 'pow.S.2', 'nat.ARG.9'];

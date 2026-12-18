@@ -148,7 +148,7 @@ try {
   step(`${starter} was picked at random to start; Ben's screen agrees`);
 
   let turns = 0, didLate = false, didWrong = false, didRefresh = false, didHostReload = false, didIntercept = false, didRef = false, didPause = false, didUndo = false, didExtra = false, didSwitch = false;
-  while (turns < 90) {
+  while (turns < 160) {
     st = await hostState();
     if (st.phase === 'over') break;
     if (st.phase !== 'play') { await sleep(300); continue; }
@@ -176,7 +176,7 @@ try {
       return G.cardName(card);
     };
     // intercept: another player steals this turn
-    const thief = didLate && !didIntercept && st.players.find(x => x.id !== cur.id && x.hand.length > 1 && pow(x, 'I'));
+    const thief = didLate && !didIntercept && st.players.find(x => x.id !== cur.id && x.hand.length > 1 && pow(x, 'I') && x.hand.some(c => G.cardCat(c) !== 'pow'));
     if (thief) {
       const label = await tapPower(pages[thief.name], pow(thief, 'I'));
       await waitText(pages[thief.name], '#banner', "t.startsWith('Your turn')");
@@ -265,7 +265,7 @@ try {
     await page.click(`.slot.target[data-slot="${G.cardCat(pick)}"]`);
     for (let i = 0; i < 50 && (await hostState()).phase !== 'answer'; i++) await sleep(200);
     // intercept after the card is down: the card goes back to its owner, the table is restored
-    const late = !didLate && st.players.find(x => x.id !== cur.id && x.hand.length > 1 && pow(x, 'I'));
+    const late = !didLate && st.players.find(x => x.id !== cur.id && x.hand.length > 1 && pow(x, 'I') && x.hand.some(c => G.cardCat(c) !== 'pow'));
     if (late) {
       const label = await tapPower(pages[late.name], pow(late, 'I'));
       await host.waitForSelector('.moment .stolen', { timeout: 5000 });

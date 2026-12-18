@@ -1,9 +1,9 @@
 // Football Knowledge — UI + peer-to-peer networking.
 // The room creator's browser is the "host": it holds the full game state and runs the rules (core.js).
 // Everyone else connects to it over WebRTC (PeerJS) and only ever receives their own view.
-import * as G from './core.js?v=25';
-import * as sound from './sound.js?v=25';
-import * as mascots from './mascots.js?v=25';
+import * as G from './core.js?v=27';
+import * as sound from './sound.js?v=27';
+import * as mascots from './mascots.js?v=27';
 
 const SEASON_KEY = 'fk_season';
 const PREFIX = 'fk-knowledge-v1-';
@@ -64,7 +64,7 @@ function art(id) {
   if (c === 'pos') {
     if (k === 'K') return '<div class="armband">C</div>';
     if (G.isSpecial(k)) {
-      const txt = { W: 'WC', E: 'EURO', A: 'COPA', L: 'TITLE', C: 'CUP', RET: 'RET', O30: '30+' }[k];
+      const txt = { W: 'WC', E: 'EURO', A: 'COPA', L: 'TITLE', C: 'CUP', U: 'UEL', M: 'CWC', RET: 'RET', O30: '30+' }[k];
       return `<div class="glyph" style="font-size:calc(var(--w)*${txt.length <= 3 ? .34 : .21})">${txt}</div>`;
     }
     const [x, y] = PITCH[k];
@@ -77,7 +77,7 @@ function art(id) {
 function cardHTML(id, size = 'sm') {
   const c = G.cardCat(id), k = G.cardKey(id);
   const special = c === 'pos' && G.isSpecial(k);
-  const gold = c === 'pos' && ['W', 'E', 'A', 'L', 'C'].includes(k); // trophy cards
+  const gold = c === 'pos' && ['W', 'E', 'A', 'L', 'C', 'U', 'M'].includes(k); // trophy cards
   return `<div class="card ${size} c-${c}${special ? ' special' : ''}${gold ? ' gold' : ''}" title="${esc(G.CATS[c].label + ': ' + G.cardName(id))}">
     <div class="card-top">${esc(G.CATS[c].label)}</div>
     <div class="card-art">${art(id)}</div>
