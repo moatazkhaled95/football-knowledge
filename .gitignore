@@ -1,3 +1,4 @@
 node_modules/
 test/*.png
 shot-*.png
+fail-*.png
