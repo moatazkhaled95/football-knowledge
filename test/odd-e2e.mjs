@@ -21,7 +21,7 @@ const phaseIs = (page, id) => until(page, i => !document.getElementById(i).hidde
 const scores = page => page.$$eval('#scores li', els => Object.fromEntries(els.map(e => [e.querySelector('.grow').textContent.replace(/ \(.*\)/, ''), +e.querySelector('b').textContent])));
 async function answer(page, text) { await until(page, () => !document.getElementById('answerBox').hidden); await page.$eval('#answerInput', el => { el.value = ''; }); await page.type('#answerInput', text); await page.click('#answerForm button[type=submit]'); }
 const clickChip = (page, attr, text) => page.evaluate((a, t) => { const chip = [...document.querySelectorAll('.chip')].find(c => c.querySelector('.txt').textContent === t); chip.querySelector(`[${a}]`).click(); }, attr, text);
-const confirmAll = async pages => { for (const p of pages) { await until(p, () => document.getElementById('confirmBtn')); await p.click('#confirmBtn'); } };
+const confirmAll = async pages => { for (const p of pages) { for (let i = 0; i < 4; i++) { await until(p, () => document.getElementById('confirmBtn') || document.querySelector('.badge.gold')); const state = await p.evaluate(() => { const b = document.getElementById('confirmBtn'); return !b ? 'gone' : b.textContent.includes('Waiting') ? 'waiting' : 'ready'; }); if (state !== 'ready') break; await p.$eval('#confirmBtn', b => b.click()); await sleep(400); } } };
 
 try {
   const host = await newPage('host'), anna = await newPage('anna', true), ben = await newPage('ben');
