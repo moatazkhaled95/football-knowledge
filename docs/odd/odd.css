@@ -117,14 +117,20 @@ input:focus{border-color:var(--cyan);outline:none;box-shadow:0 0 0 4px rgba(0,22
 .badge{font-weight:800;font-size:11px;letter-spacing:.1em;text-transform:uppercase;padding:4px 10px;border-radius:999px;white-space:nowrap;background:var(--lime);color:#0a2a06}
 .badge.bad{background:var(--red);color:#fff}
 .badge.gold{background:var(--gold);color:#1a0c45;box-shadow:0 0 18px rgba(255,210,63,.8)}
-.chip{display:flex;align-items:center;gap:8px;padding:6px 8px 6px 6px;border-radius:999px;background:var(--glass2)}
+.chip{display:flex;flex-direction:column;gap:6px;padding:7px 10px 8px 7px;border-radius:22px;background:var(--glass2)}
+.chip .row{display:flex;align-items:center;gap:8px}
+.acts{display:flex;gap:6px;align-items:center;padding-left:38px;flex-wrap:wrap}
+.acts button{border:0;border-radius:999px;min-width:50px;height:32px;padding:0 12px;font-weight:800;font-size:14px;background:rgba(255,255,255,.16)}
+.acts .yes[aria-pressed="true"]{background:var(--lime);color:#0a2a06}
+.acts .no[aria-pressed="true"]{background:var(--red);color:#fff}
+.acts .same{margin-left:auto;min-width:36px;padding:0 8px;font-size:16px}
+.acts .tally{font-size:13px;font-weight:700;color:var(--muted)}
+.progress{font-weight:600;color:#e6defc;font-size:15px}
 .chip .av{width:30px;height:30px;font-size:14px;box-shadow:none}
 .chip .who{font-size:11px;color:var(--muted);font-weight:700;max-width:70px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .chip .txt{flex:1;font-weight:700;word-break:break-word;padding:0 4px}
 .chip.rej .txt{text-decoration:line-through;opacity:.55}
 .chip.won{background:linear-gradient(135deg,rgba(255,210,63,.45),rgba(255,61,154,.3));box-shadow:0 0 18px rgba(255,210,63,.5)}
-.chip button{border:0;background:rgba(255,255,255,.16);border-radius:50%;min-width:32px;height:32px;font-size:15px;padding:0 6px}
-.chip button[aria-pressed="true"]{background:var(--red);color:#fff}
 .chip small{font-size:12px;color:var(--muted);font-weight:700}
 .sort-actions{display:flex;gap:12px;flex-wrap:wrap;align-items:center}
 .foot{text-align:center}

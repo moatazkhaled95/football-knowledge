@@ -6,6 +6,8 @@ const room = (n = 3, opts = {}) => {
   const ps = [player]; for (let i = 1; i < n; i++) ps.push(O.join(st, 'P' + i));
   return { st, ps };
 };
+// everyone votes on every answer but their own
+const voteAll = (st, ps, now, v = 'yes') => { for (const p of ps) for (const pid of Object.keys(st.answers)) if (st.phase === 'sort' && pid !== p.id && st.players.includes(p) && !(st.votes[pid] || {})[p.id]) O.vote(st, p, pid, v, now); };
 { // lobby rules
   const { st, ps } = room(2);
   expectFail(() => O.start(st, ps[1])); // only the creator starts
@@ -23,47 +25,61 @@ const room = (n = 3, opts = {}) => {
   const v = O.viewFor(st, ps[0].id, 31000);
   eq(v.groups.length, 2, 'two groups'); eq(v.noAnswer, ['P3'], 'no answer');
   const g = v.groups.find(x => x.items.length === 2); if (!g || g.solo) throw new Error('messi group');
-  for (const p of ps) O.confirm(st, p, 32000);
-  if (st.phase !== 'scored') throw new Error('everyone agreed -> scored');
+  eq([v.votesIn, v.votesNeeded], [0, 2 + 2 + 2 + 3], 'votes needed: nobody votes on their own answer');
+  expectFail(() => O.vote(st, ps[0], ps[0].id, 'yes', 32000)); // not on your own answer
+  expectFail(() => O.vote(st, ps[0], ps[1].id, 'maybe', 32000));
+  voteAll(st, ps.slice(0, 3), 32000); if (st.phase !== 'sort') throw new Error('P3 has not voted yet');
+  voteAll(st, ps, 32000);
+  if (st.phase !== 'scored') throw new Error('last vote in -> scored');
   eq(ps.map(p => p.score), [0, 0, 1, 0], 'scores');
   O.tick(st, 32000 + O.SCORED_MS); if (st.phase !== 'question' || st.qi !== 1) throw new Error('auto next');
 }
-{ // moving answers, flagging answers that don't fit, and reset of confirmations
+{ // moving answers, rejecting answers that don't fit, taking votes back
   const { st, ps } = room(4); O.start(st, ps[0], 0);
   O.submit(st, ps[0], 'Barca', 0); O.submit(st, ps[1], 'Bayern', 0); O.submit(st, ps[2], 'Barcelona', 0); O.submit(st, ps[3], 'Pizza', 0);
   const v = O.viewFor(st, ps[0].id, 1);
   eq(v.groups.length, 3, 'barca/barcelona auto-grouped'); // Barca + Barcelona, Bayern, Pizza
-  O.confirm(st, ps[0], 1); O.confirm(st, ps[1], 1);
+  O.vote(st, ps[0], ps[1].id, 'yes', 1); O.vote(st, ps[1], ps[0].id, 'yes', 1);
   O.move(st, ps[2], ps[1].id, ps[0].id); // someone says Bayern is the same as Barca
-  if (Object.keys(st.ok).length) throw new Error('moving resets the confirmations');
+  if (O.viewFor(st, ps[0].id, 1).votesIn !== 2) throw new Error('moving keeps the votes');
   O.move(st, ps[2], ps[1].id, null); // ...and puts it back on its own
-  expectFail(() => O.flag(st, ps[3], ps[3].id)); // not your own
-  O.flag(st, ps[0], ps[3].id); if (O.rejected(st, ps[3].id)) throw new Error('1 of 3 others is not a majority');
-  O.flag(st, ps[1], ps[3].id); if (!O.rejected(st, ps[3].id)) throw new Error('2 of 3 others is a majority');
-  O.flag(st, ps[1], ps[3].id); if (O.rejected(st, ps[3].id)) throw new Error('flag can be taken back');
-  O.flag(st, ps[1], ps[3].id);
-  O.force(st, ps[0], 2); expectFail(() => O.force(st, ps[1], 2));
+  O.vote(st, ps[0], ps[3].id, 'no', 1); if (O.rejected(st, ps[3].id)) throw new Error('1 of 3 others is not a majority');
+  O.vote(st, ps[1], ps[3].id, 'no', 1); if (!O.rejected(st, ps[3].id)) throw new Error('2 of 3 others is a majority');
+  O.vote(st, ps[1], ps[3].id, 'no', 1); if (O.rejected(st, ps[3].id)) throw new Error('same vote again takes it back');
+  O.vote(st, ps[1], ps[3].id, 'no', 1); O.vote(st, ps[1], ps[3].id, 'yes', 1); if (O.rejected(st, ps[3].id)) throw new Error('changing ✗ to ✓');
+  O.vote(st, ps[1], ps[3].id, 'no', 1);
+  const mine = O.viewFor(st, ps[1].id, 1).groups.flatMap(g => g.items).find(i => i.pid === ps[3].id);
+  if (mine.mine !== 'no' || mine.no !== 2 || mine.yes !== 0) throw new Error('vote counts in the view');
+  voteAll(st, ps, 2);
+  if (st.phase !== 'scored') throw new Error('everyone voted');
   eq(ps.map(p => p.score), [0, 1, 0, 0], 'Bayern alone scores, Barca pair cancels, Pizza thrown out');
+  const f = room(3); O.start(f.st, f.ps[0], 0); O.submit(f.st, f.ps[0], 'a', 0); O.submit(f.st, f.ps[1], 'b', 0); O.tick(f.st, 31000);
+  expectFail(() => O.force(f.st, f.ps[1], 2)); O.force(f.st, f.ps[0], 2);
+  if (f.st.phase !== 'scored' || f.ps[0].score !== 1 || f.ps[1].score !== 1) throw new Error('the room creator can confirm for everyone');
 }
 { // leaving mid-game, finishing, scores and ranks, playing again
   const { st, ps } = room(3); O.start(st, ps[0], 0);
   O.submit(st, ps[0], 'A', 0); O.submit(st, ps[1], 'B', 0);
   O.leave(st, ps[2], 0); if (st.phase !== 'sort') throw new Error('the rest had answered: moves on');
-  O.confirm(st, ps[0], 1); O.confirm(st, ps[1], 1);
+  voteAll(st, ps.slice(0, 2), 1);
   eq(ps.slice(0, 2).map(p => p.score), [1, 1], 'two different answers');
-  for (let r = 1; r < 3; r++) { O.next(st, ps[0], 2); O.submit(st, ps[0], 'X', 3); O.submit(st, ps[1], 'X', 3); O.confirm(st, ps[0], 3); O.confirm(st, ps[1], 3); }
+  for (let r = 1; r < 3; r++) { O.next(st, ps[0], 2); O.submit(st, ps[0], 'X', 3); O.submit(st, ps[1], 'X', 3); voteAll(st, ps.slice(0, 2), 3); }
   O.next(st, ps[0], 4);
   if (st.phase !== 'over' || st.final[0].place !== 1 || st.final.length !== 2 || st.final[1].place !== 1) throw new Error('tie at the end');
   O.again(st, ps[0]); if (st.phase !== 'lobby') throw new Error('again');
   O.start(st, ps[0], 5); if (ps[0].score !== 0 || st.used.length !== 6) throw new Error('new game: fresh scores, new questions');
   O.leave(st, ps[1], 6); if (st.phase !== 'over') throw new Error('one player left');
 }
-{ // nobody answers; host leaves; the offline player is not waited for
-  const { st, ps } = room(3); O.start(st, ps[0], 0); ps[2].online = false;
-  O.submit(st, ps[0], 'a', 0); O.submit(st, ps[1], 'a', 0); if (st.phase !== 'sort') throw new Error('offline players are not waited for');
+{ // a voter leaving can complete the vote; offline players are not waited for
+  const { st, ps } = room(3); O.start(st, ps[0], 0);
+  O.submit(st, ps[0], 'a', 0); O.submit(st, ps[1], 'b', 0); O.submit(st, ps[2], 'c', 0);
+  voteAll(st, ps.slice(0, 2), 1); if (st.phase !== 'sort') throw new Error('P2 has not voted');
+  O.leave(st, ps[2], 2); if (st.phase !== 'scored') throw new Error('the last voter left: the vote is complete');
   const off = room(3); O.start(off.st, off.ps[0], 0); O.submit(off.st, off.ps[0], 'a', 0); O.submit(off.st, off.ps[1], 'b', 0);
   off.ps[2].online = false; O.refresh(off.st, 1); if (off.st.phase !== 'sort') throw new Error('refresh after someone drops');
-  O.confirm(off.st, off.ps[0], 2); off.ps[1].online = false; O.refresh(off.st, 2); if (off.st.phase !== 'scored') throw new Error('refresh in sorting');
+  voteAll(off.st, off.ps.slice(0, 1), 2); off.ps[1].online = false; O.refresh(off.st, 2); if (off.st.phase !== 'scored') throw new Error('refresh in sorting');
+  const solo = room(3); O.start(solo.st, solo.ps[0], 0); solo.ps[1].online = false; solo.ps[2].online = false; O.submit(solo.st, solo.ps[0], 'a', 0);
+  if (solo.st.phase !== 'scored') throw new Error('nobody else to vote');
   const n = room(2); O.start(n.st, n.ps[0], 0); O.tick(n.st, 31000); if (n.st.phase !== 'scored') throw new Error('nobody answered');
   const h = room(3); O.leave(h.st, h.ps[0]); if (h.st.hostId !== h.ps[1].id) throw new Error('host passes on');
 }
@@ -73,7 +89,11 @@ const room = (n = 3, opts = {}) => {
     while (st.phase !== 'over' && guard++ < 500) {
       now += 1000;
       if (st.phase === 'question') { for (const p of ps) if (st.phase === 'question' && st.players.includes(p) && Math.random() < 0.8) O.submit(st, p, ['Messi', 'Ronaldo', 'Pele', 'Xavi', 'Neymar'][Math.floor(Math.random() * 5)], now); if (st.phase === 'question' && Math.random() < 0.5) O.tick(st, st.deadline + 1); }
-      else if (st.phase === 'sort') { const p = st.players[Math.floor(Math.random() * st.players.length)]; const o = Object.keys(st.answers); if (o.length > 1 && Math.random() < 0.4) { const f = o[0]; if (f !== p.id) O.flag(st, p, f); } for (const q of st.players) O.confirm(st, q, now); if (st.phase === 'sort') O.force(st, ps.find(x => x.id === st.hostId), now); }
+      else if (st.phase === 'sort') {
+        for (const p of st.players) for (const pid of Object.keys(st.answers)) if (st.phase === 'sort' && pid !== p.id && Math.random() < 0.7) O.vote(st, p, pid, Math.random() < 0.3 ? 'no' : 'yes', now);
+        const ids = Object.keys(st.answers); if (st.phase === 'sort' && ids.length > 1 && Math.random() < 0.3) O.move(st, st.players[0], ids[0], ids[1]);
+        if (st.phase === 'sort' && Math.random() < 0.5) O.force(st, st.players.find(x => x.id === st.hostId), now);
+      }
       else if (st.phase === 'scored') O.tick(st, st.deadline + 1);
       const v = O.viewFor(st, st.players[0].id, now); if (JSON.stringify(v).includes(st.players[0].token)) throw new Error('token leaked');
     }

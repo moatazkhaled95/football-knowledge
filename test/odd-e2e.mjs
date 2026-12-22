@@ -21,7 +21,10 @@ const phaseIs = (page, id) => until(page, i => !document.getElementById(i).hidde
 const scores = page => page.$$eval('#scores li', els => Object.fromEntries(els.map(e => [e.querySelector('.grow').textContent.replace(/ \(.*\)/, ''), +e.querySelector('b').textContent])));
 async function answer(page, text) { await until(page, () => !document.getElementById('answerBox').hidden); await page.$eval('#answerInput', el => { el.value = ''; }); await page.type('#answerInput', text); await page.click('#answerForm button[type=submit]'); }
 const clickChip = (page, attr, text) => page.evaluate((a, t) => { const chip = [...document.querySelectorAll('.chip')].find(c => c.querySelector('.txt').textContent === t); chip.querySelector(`[${a}]`).click(); }, attr, text);
-const confirmAll = async pages => { for (const p of pages) { for (let i = 0; i < 4; i++) { await until(p, () => document.getElementById('confirmBtn') || document.querySelector('.badge.gold')); const state = await p.evaluate(() => { const b = document.getElementById('confirmBtn'); return !b ? 'gone' : b.textContent.includes('Waiting') ? 'waiting' : 'ready'; }); if (state !== 'ready') break; await p.$eval('#confirmBtn', b => b.click()); await sleep(400); } } };
+// vote ✓ on every answer that isn't yours (re-reading the page each time, since it redraws after every vote)
+const yesAll = async pages => { for (const p of pages) for (let i = 0; i < 20; i++) { const done = await p.evaluate(() => { const b = document.querySelector('[data-vote="yes"][aria-pressed="false"]'); if (!b) return true; b.click(); return false; }); if (done) break; await sleep(250); } };
+const voteOn = (page, text, v) => page.evaluate((t, vv) => { const chip = [...document.querySelectorAll('.chip')].find(c => c.querySelector('.txt').textContent === t); chip.querySelector('[data-vote="' + vv + '"]').click(); }, text, v);
+const moveChip = (page, text) => page.evaluate(t => { const chip = [...document.querySelectorAll('.chip')].find(c => c.querySelector('.txt').textContent === t); chip.querySelector('[data-move]').click(); }, text);
 
 try {
   const host = await newPage('host'), anna = await newPage('anna', true), ben = await newPage('ben');
@@ -48,7 +51,9 @@ try {
   await answer(ben, 'Ronaldo');
   for (const p of all) await until(p, () => !document.getElementById('sortBox').hidden);
   const groups = await host.$$eval('.og', g => g.length); if (groups !== 2) throw new Error('round 1 groups ' + groups);
-  await confirmAll(all);
+  if (await host.$('#confirmBtn')) throw new Error('there is no Looks right button any more');
+  for (const p of all) { const n = await p.$$eval('.chip .acts .yes', b => b.length); if (n !== 2) throw new Error('every answer but your own has ✓: ' + n); }
+  await yesAll(all);
   for (const p of all) await until(p, () => document.querySelector('.badge.gold'));
   let s = await scores(host); if (s.Ben !== 1 || s.Hosty !== 0 || s.Anna !== 0) throw new Error('round 1 scores ' + JSON.stringify(s));
   if (await anna.$('#nextBtn')) throw new Error('guests must not see Next');
@@ -57,30 +62,32 @@ try {
   // round 2: the players say two answers are the same
   await answer(host, 'Barca'); await answer(anna, 'Bayern'); await answer(ben, 'Xavi');
   for (const p of all) await until(p, () => !document.getElementById('sortBox').hidden);
-  await clickChip(host, 'data-move', 'Bayern');
+  await moveChip(host, 'Bayern');
   await host.waitForSelector('#moveDlg[open]'); await host.click('#moveList button[data-with]:not([data-with=""])');
   await until(host, () => document.querySelectorAll('.og').length === 2);
-  await confirmAll([host, anna]); await sleep(300);
+  await yesAll([host, anna]); await sleep(300);
   if ((await host.$$('.badge.gold')).length) throw new Error('scored before everyone agreed');
-  await confirmAll([ben]); await until(host, () => document.querySelector('.badge.gold'));
+  await yesAll([ben]); await until(host, () => document.querySelector('.badge.gold'));
   s = await scores(host); if (s.Ben !== 2 || s.Hosty !== 0) throw new Error('round 2 scores ' + JSON.stringify(s));
   step('moved Bayern in with Barca: they cancelled, Xavi scored'); await host.click('#nextBtn');
 
   // round 3: two players flag an answer that doesn't fit
   await answer(host, 'Messi'); await answer(anna, 'Neymar'); await answer(ben, 'Pizza');
   for (const p of all) await until(p, () => !document.getElementById('sortBox').hidden);
-  await clickChip(host, 'data-flag', 'Pizza'); await clickChip(anna, 'data-flag', 'Pizza');
+  await voteOn(host, 'Pizza', 'no'); await sleep(300); await voteOn(anna, 'Pizza', 'no');
   await until(ben, () => document.querySelector('.chip.rej'));
-  await confirmAll(all); await until(host, () => document.querySelector('.badge.gold'));
+  await voteOn(host, 'Neymar', 'yes'); await sleep(300); await voteOn(anna, 'Messi', 'yes'); await sleep(300);
+  await yesAll([ben]); await until(host, () => document.querySelector('.badge.gold'));
   s = await scores(host); if (s.Hosty !== 1 || s.Anna !== 1 || s.Ben !== 2) throw new Error('round 3 scores ' + JSON.stringify(s));
-  step('Pizza flagged by both others and thrown out'); await host.click('#nextBtn');
+  step('Pizza voted ✗ by both others and thrown out'); await host.click('#nextBtn');
 
-  // rounds 4-10: the room creator can confirm for everyone
+  // rounds 4-9: the room creator can confirm for everyone; round 10 ends by itself when the votes are in
   for (let r = 4; r <= 10; r++) {
     await answer(host, 'A'); await answer(anna, 'A'); await answer(ben, 'B');
     for (const p of all) await until(p, () => !document.getElementById('sortBox').hidden);
     if (r === 4) { await host.screenshot({ path: 'shot-odd-sort.png' }); await anna.screenshot({ path: 'shot-odd-mobile.png', fullPage: true }); }
-    await host.click('#forceBtn'); await until(host, () => document.querySelector('.badge.gold'));
+    if (r === 10) await yesAll(all); else await host.click('#forceBtn');
+    await until(host, () => document.querySelector('.badge.gold'));
     await host.click('#nextBtn');
   }
   for (const p of all) await phaseIs(p, 'over');

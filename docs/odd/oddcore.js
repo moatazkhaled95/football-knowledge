@@ -33,7 +33,7 @@ export function newRoom(code, hostName, opts = {}) {
   const st = {
     code, hostId: host.id, phase: 'lobby', players: [host],
     rounds: opts.rounds || ROUNDS, secs: opts.secs || SECS,
-    used: [], order: [], qi: 0, q: null, answers: {}, group: {}, labels: {}, flags: {}, ok: {}, deadline: null, round: null, final: null, gamesPlayed: 0,
+    used: [], order: [], qi: 0, q: null, answers: {}, group: {}, labels: {}, votes: {}, deadline: null, round: null, final: null, gamesPlayed: 0,
   };
   return { st, player: host };
 }
@@ -62,7 +62,7 @@ export function start(st, p, now = Date.now()) {
 }
 function begin(st, now) {
   st.q = QUESTIONS[st.order[st.qi]];
-  st.answers = {}; st.group = {}; st.labels = {}; st.flags = {}; st.ok = {}; st.round = null;
+  st.answers = {}; st.group = {}; st.labels = {}; st.votes = {}; st.round = null;
   st.phase = 'question'; st.deadline = now + st.secs * 1000;
 }
 const online = st => st.players.filter(p => p.online);
@@ -74,38 +74,37 @@ export function submit(st, p, text, now = Date.now()) {
   if (online(st).every(x => st.answers[x.id])) toSort(st, now);
 }
 function toSort(st, now) {
-  st.phase = 'sort'; st.deadline = null; st.flags = {}; st.ok = {};
+  st.phase = 'sort'; st.deadline = null; st.votes = {};
   for (const [pid, text] of Object.entries(st.answers)) { const { key, label } = keyOf(text); st.group[pid] = key; st.labels[key] = st.labels[key] || label; }
-  if (!Object.keys(st.answers).length) score(st, now); // nobody answered
+  if (!Object.keys(st.answers).length || allVoted(st)) score(st, now); // nobody answered, or nobody left to vote
 }
 
 /* ---------- sorting the answers out together ---------- */
 const stillIn = (st, pid) => st.players.some(p => p.id === pid);
-const reset = st => { st.ok = {}; };
+// everyone votes ✓ or ✗ on every answer except their own; when the last vote is in, the points are given out
+const needed = (st, voter) => Object.keys(st.answers).filter(pid => pid !== voter.id && stillIn(st, pid));
+const voted = (st, voter) => needed(st, voter).every(pid => (st.votes[pid] || {})[voter.id]);
+export const allVoted = st => online(st).every(p => voted(st, p));
 export function move(st, p, pid, withPid) {
   if (st.phase !== 'sort') fail('The answers are already settled.');
   if (!st.answers[pid]) fail('That answer isn’t there.');
   if (withPid == null) { st.group[pid] = 'u:' + pid; st.labels['u:' + pid] = st.answers[pid]; }
   else { if (!st.answers[withPid]) fail('That answer isn’t there.'); st.group[pid] = st.group[withPid]; }
-  reset(st);
 }
-export function flag(st, p, pid) {
+// v: 'yes' (fits the question) or 'no' (doesn't). Voting the same again takes the vote back.
+export function vote(st, p, pid, v, now = Date.now()) {
   if (st.phase !== 'sort') fail('The answers are already settled.');
   if (!st.answers[pid]) fail('That answer isn’t there.');
-  if (pid === p.id) fail('You can’t flag your own answer.');
-  const set = new Set(st.flags[pid] || []);
-  set.has(p.id) ? set.delete(p.id) : set.add(p.id);
-  st.flags[pid] = [...set]; reset(st);
+  if (pid === p.id) fail('You can’t vote on your own answer.');
+  if (v !== 'yes' && v !== 'no') fail('Vote ✓ or ✗.');
+  const m = st.votes[pid] = st.votes[pid] || {};
+  if (m[p.id] === v) delete m[p.id]; else m[p.id] = v;
+  if (allVoted(st)) score(st, now);
 }
+const count = (st, pid, v) => Object.entries(st.votes[pid] || {}).filter(([voter, x]) => x === v && stillIn(st, voter)).length;
 // an answer is thrown out when more than half of the other players say it doesn't fit the question
 export function rejected(st, pid) {
-  const voters = (st.flags[pid] || []).filter(v => v !== pid && stillIn(st, v)).length;
-  return voters * 2 > st.players.filter(x => x.id !== pid).length;
-}
-export function confirm(st, p, now = Date.now()) {
-  if (st.phase !== 'sort') fail('The answers are already settled.');
-  if (st.ok[p.id]) delete st.ok[p.id]; else st.ok[p.id] = true;
-  if (online(st).every(x => st.ok[x.id])) score(st, now);
+  return count(st, pid, 'no') * 2 > st.players.filter(x => x.id !== pid).length;
 }
 export function force(st, p, now = Date.now()) {
   if (p.id !== st.hostId) fail('Only the room creator can do that.');
@@ -152,24 +151,24 @@ export function tick(st, now = Date.now()) {
 export function again(st, p) {
   if (p.id !== st.hostId) fail('Only the room creator can do that.');
   if (st.phase !== 'over') fail('The game isn’t over yet.');
-  st.phase = 'lobby'; st.q = null; st.round = null; st.answers = {}; st.group = {}; st.flags = {}; st.ok = {}; st.deadline = null;
+  st.phase = 'lobby'; st.q = null; st.round = null; st.answers = {}; st.group = {}; st.votes = {}; st.deadline = null;
 }
 // someone dropped offline: don't keep waiting for them
 export function refresh(st, now = Date.now()) {
   if (st.phase === 'question' && online(st).every(x => st.answers[x.id])) toSort(st, now);
-  else if (st.phase === 'sort' && online(st).every(x => st.ok[x.id])) score(st, now);
+  else if (st.phase === 'sort' && allVoted(st)) score(st, now);
 }
 export function leave(st, p, now = Date.now()) {
   const i = st.players.findIndex(x => x.id === p.id); if (i < 0) return;
   st.players.splice(i, 1);
-  delete st.answers[p.id]; delete st.group[p.id]; delete st.flags[p.id]; delete st.ok[p.id];
-  for (const k of Object.keys(st.flags)) st.flags[k] = st.flags[k].filter(v => v !== p.id);
+  delete st.answers[p.id]; delete st.group[p.id]; delete st.votes[p.id];
+  for (const m of Object.values(st.votes)) delete m[p.id];
   if (!st.players.length) return;
   if (st.hostId === p.id) st.hostId = st.players[0].id;
   if (st.phase === 'lobby' || st.phase === 'over') return;
   if (st.players.length < 2) { st.phase = 'over'; st.deadline = null; st.gamesPlayed++; st.final = st.players.map(x => ({ pid: x.id, name: x.name, score: x.score, place: 1 })); return; }
   if (st.phase === 'question') { if (online(st).every(x => st.answers[x.id])) toSort(st, now); }
-  else if (st.phase === 'sort') { reset(st); if (online(st).every(x => st.ok[x.id])) score(st, now); }
+  else if (st.phase === 'sort') { if (allVoted(st)) score(st, now); }
 }
 
 /* ---------- what each player gets to see ---------- */
@@ -182,8 +181,7 @@ export function viewFor(st, pid, now = Date.now()) {
       if (!stillIn(st, id)) continue;
       const key = st.group[id];
       if (!by.has(key)) by.set(key, { key, label: st.labels[key] || text, items: [] });
-      const fl = (st.flags[id] || []).filter(v => stillIn(st, v));
-      by.get(key).items.push({ pid: id, name: st.players.find(x => x.id === id).name, text, flags: fl.length, mine: fl.includes(pid), rejected: rejected(st, id) });
+      by.get(key).items.push({ pid: id, name: st.players.find(x => x.id === id).name, text, yes: count(st, id, 'yes'), no: count(st, id, 'no'), mine: (st.votes[id] || {})[pid] || null, rejected: rejected(st, id) });
     }
     groups = [...by.values()].map(g => ({ ...g, solo: g.items.filter(i => !i.rejected).length === 1 }));
   } else if (st.phase === 'scored') {
@@ -197,7 +195,9 @@ export function viewFor(st, pid, now = Date.now()) {
   return {
     code: st.code, phase: st.phase, hostId: st.hostId, you: pid, rounds: st.order.length || st.rounds, qi: st.qi, q: st.q, secs: st.secs,
     remainingMs: st.deadline ? Math.max(0, st.deadline - now) : 0, totalMs: st.phase === 'scored' ? SCORED_MS : st.secs * 1000,
-    players: st.players.map(p => ({ id: p.id, name: p.name, online: p.online, score: p.score, answered: !!st.answers[p.id], ok: !!st.ok[p.id] })),
+    players: st.players.map(p => ({ id: p.id, name: p.name, online: p.online, score: p.score, answered: !!st.answers[p.id], ok: st.phase === 'sort' && voted(st, p) })),
+    votesIn: st.phase === 'sort' ? online(st).reduce((n, p) => n + needed(st, p).filter(a => (st.votes[a] || {})[p.id]).length, 0) : 0,
+    votesNeeded: st.phase === 'sort' ? online(st).reduce((n, p) => n + needed(st, p).length, 0) : 0,
     myAnswer: st.answers[pid] || '', groups, final: st.final, gamesPlayed: st.gamesPlayed,
     noAnswer: sorting ? st.players.filter(p => !st.answers[p.id]).map(p => p.name) : [],
   };
