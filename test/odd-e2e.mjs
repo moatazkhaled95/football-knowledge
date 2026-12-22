@@ -1,0 +1,100 @@
+// End-to-end for Odd One Out: 1 host + 2 guests in separate browser profiles, over the real PeerJS cloud.
+import puppeteer from 'puppeteer-core';
+import { spawn } from 'node:child_process';
+
+const BASE = (process.argv[2] || 'http://127.0.0.1:8766/') + 'odd/';
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+let server = null;
+if (!process.argv[2]) { server = spawn(process.execPath, ['node_modules/http-server/bin/http-server', '../docs', '-p', '8766', '-c-1', '-s'], { stdio: 'ignore' }); await sleep(1200); }
+const browser = await puppeteer.launch({ executablePath: 'C:/Program Files/Google/Chrome/Application/chrome.exe', headless: true, args: ['--no-sandbox', '--disable-features=WebRtcHideLocalIpsWithMdns'] });
+const errors = [];
+async function newPage(label, mobile) {
+  const ctx = await browser.createBrowserContext(), page = await ctx.newPage();
+  if (mobile) await page.setViewport({ width: 390, height: 844, isMobile: true, hasTouch: true }); else await page.setViewport({ width: 1280, height: 860 });
+  page.on('pageerror', e => errors.push(`${label}: ${e.message}`));
+  page.on('console', m => { if (m.type() === 'error') errors.push(`${label} console: ${m.text()}`); });
+  return page;
+}
+const step = m => console.log('•', m);
+const until = (page, fn, arg, timeout = 30000) => page.waitForFunction(fn, { timeout }, arg);
+const phaseIs = (page, id) => until(page, i => !document.getElementById(i).hidden, id);
+const scores = page => page.$$eval('#scores li', els => Object.fromEntries(els.map(e => [e.querySelector('.grow').textContent.replace(/ \(.*\)/, ''), +e.querySelector('b').textContent])));
+async function answer(page, text) { await until(page, () => !document.getElementById('answerBox').hidden); await page.$eval('#answerInput', el => { el.value = ''; }); await page.type('#answerInput', text); await page.click('#answerForm button[type=submit]'); }
+const clickChip = (page, attr, text) => page.evaluate((a, t) => { const chip = [...document.querySelectorAll('.chip')].find(c => c.querySelector('.txt').textContent === t); chip.querySelector(`[${a}]`).click(); }, attr, text);
+const confirmAll = async pages => { for (const p of pages) { await until(p, () => document.getElementById('confirmBtn')); await p.click('#confirmBtn'); } };
+
+try {
+  const host = await newPage('host'), anna = await newPage('anna', true), ben = await newPage('ben');
+  step('host creates the room');
+  await host.goto(BASE, { waitUntil: 'networkidle0' });
+  await host.type('#createName', 'Hosty'); await host.click('#createForm button[type=submit]');
+  await until(host, () => { const t = document.getElementById('lobbyCode').textContent; return t.length === 5 && t !== '-----'; });
+  const code = await host.$eval('#lobbyCode', e => e.textContent);
+  for (const [pg, n] of [[anna, 'Anna'], [ben, 'Ben']]) {
+    await pg.goto(BASE + '?room=' + code, { waitUntil: 'networkidle0' });
+    await pg.type('#joinName', n); await pg.click('#joinForm button[type=submit]');
+  }
+  await until(host, () => document.querySelectorAll('#lobbyList li').length === 3);
+  await until(host, () => !document.getElementById('startBtn').disabled);
+  step('Anna and Ben joined'); await host.click('#startBtn');
+  const all = [host, anna, ben];
+  for (const p of all) await phaseIs(p, 'game');
+  if (await anna.$('#startBtn')) throw new Error('guests must not see Start');
+
+  // round 1: the same answer in different spelling cancels, a different one scores
+  const q1 = await host.$eval('#qText', e => e.textContent); step('round 1: ' + q1);
+  await answer(host, 'Messi'); await answer(anna, 'lionel messi');
+  if (/messi/i.test(await ben.$eval('#game', e => e.textContent))) throw new Error('answers leaked before the reveal');
+  await answer(ben, 'Ronaldo');
+  for (const p of all) await until(p, () => !document.getElementById('sortBox').hidden);
+  const groups = await host.$$eval('.og', g => g.length); if (groups !== 2) throw new Error('round 1 groups ' + groups);
+  await confirmAll(all);
+  for (const p of all) await until(p, () => document.querySelector('.badge.gold'));
+  let s = await scores(host); if (s.Ben !== 1 || s.Hosty !== 0 || s.Anna !== 0) throw new Error('round 1 scores ' + JSON.stringify(s));
+  if (await anna.$('#nextBtn')) throw new Error('guests must not see Next');
+  step('Messi and lionel messi cancelled, Ronaldo scored'); await host.click('#nextBtn');
+
+  // round 2: the players say two answers are the same
+  await answer(host, 'Barca'); await answer(anna, 'Bayern'); await answer(ben, 'Xavi');
+  for (const p of all) await until(p, () => !document.getElementById('sortBox').hidden);
+  await clickChip(host, 'data-move', 'Bayern');
+  await host.waitForSelector('#moveDlg[open]'); await host.click('#moveList button[data-with]:not([data-with=""])');
+  await until(host, () => document.querySelectorAll('.og').length === 2);
+  await confirmAll([host, anna]); await sleep(300);
+  if ((await host.$$('.badge.gold')).length) throw new Error('scored before everyone agreed');
+  await confirmAll([ben]); await until(host, () => document.querySelector('.badge.gold'));
+  s = await scores(host); if (s.Ben !== 2 || s.Hosty !== 0) throw new Error('round 2 scores ' + JSON.stringify(s));
+  step('moved Bayern in with Barca: they cancelled, Xavi scored'); await host.click('#nextBtn');
+
+  // round 3: two players flag an answer that doesn't fit
+  await answer(host, 'Messi'); await answer(anna, 'Neymar'); await answer(ben, 'Pizza');
+  for (const p of all) await until(p, () => !document.getElementById('sortBox').hidden);
+  await clickChip(host, 'data-flag', 'Pizza'); await clickChip(anna, 'data-flag', 'Pizza');
+  await until(ben, () => document.querySelector('.chip.rej'));
+  await confirmAll(all); await until(host, () => document.querySelector('.badge.gold'));
+  s = await scores(host); if (s.Hosty !== 1 || s.Anna !== 1 || s.Ben !== 2) throw new Error('round 3 scores ' + JSON.stringify(s));
+  step('Pizza flagged by both others and thrown out'); await host.click('#nextBtn');
+
+  // rounds 4-10: the room creator can confirm for everyone
+  for (let r = 4; r <= 10; r++) {
+    await answer(host, 'A'); await answer(anna, 'A'); await answer(ben, 'B');
+    for (const p of all) await until(p, () => !document.getElementById('sortBox').hidden);
+    if (r === 4) { await host.screenshot({ path: 'shot-odd-sort.png' }); await anna.screenshot({ path: 'shot-odd-mobile.png', fullPage: true }); }
+    await host.click('#forceBtn'); await until(host, () => document.querySelector('.badge.gold'));
+    await host.click('#nextBtn');
+  }
+  for (const p of all) await phaseIs(p, 'over');
+  const final = await anna.$$eval('#finalList li', l => l.map(e => e.textContent.replace(/\s+/g, ' ').trim()));
+  if (final.length !== 3 || !final[0].includes('Ben') || !final[0].includes('9 pts')) throw new Error('final ' + final.join(' | '));
+  step('full time: ' + final.join(' | '));
+  await host.click('#againBtn'); for (const p of all) await phaseIs(p, 'lobby');
+  step('play again goes back to the room');
+  if (errors.length) throw new Error('page errors:\n' + errors.join('\n'));
+  console.log('ALL GOOD');
+} catch (e) {
+  console.log('FAILED:', e.message);
+  process.exitCode = 1;
+} finally {
+  await browser.close();
+  if (server) server.kill();
+}

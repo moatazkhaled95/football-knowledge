@@ -1,0 +1,204 @@
+// Odd One Out: the rules. Everyone answers the same football question; answers that match cancel out, and a different answer scores a point.
+// Pure functions on a state object, run by the room creator's browser (see odd.js).
+import { lookup, norm, rid, roomCode } from '../core.js?v=27';
+import { QUESTIONS } from './questions.js?v=27';
+
+export class GameError extends Error {}
+const fail = m => { throw new GameError(m); };
+export { roomCode };
+export const ROUNDS = 10, SECS = 30, SCORED_MS = 12000, MAX_PLAYERS = 12;
+const cleanName = s => (String(s || '').replace(/\s+/g, ' ').trim().slice(0, 16) || 'Player');
+const cleanAnswer = s => String(s || '').replace(/\s+/g, ' ').trim().slice(0, 40);
+
+/* ---------- what counts as "the same" before the players step in ---------- */
+const ALIAS = {
+  'man united': 'manchester united', 'man utd': 'manchester united', 'manchester utd': 'manchester united',
+  'man city': 'manchester city', 'spurs': 'tottenham', 'tottenham hotspur': 'tottenham',
+  'barca': 'barcelona', 'bayern munich': 'bayern', 'bayern munchen': 'bayern', 'psg': 'paris saint germain', 'paris sg': 'paris saint germain',
+  'inter milan': 'inter', 'internazionale': 'inter', 'juve': 'juventus', 'atletico madrid': 'atletico', 'atleti': 'atletico',
+  'holland': 'netherlands', 'the netherlands': 'netherlands', 'usa': 'united states', 'united states of america': 'united states',
+  'borussia dortmund': 'dortmund', 'bvb': 'dortmund', 'wolves': 'wolverhampton', 'brasil': 'brazil', 'deutschland': 'germany',
+};
+export function keyOf(text) {
+  const r = lookup(text);
+  if (r.kind === 'one') return { key: 'p:' + r.p.id, label: r.p.name };
+  let k = norm(text).replace(/^(the|fc|ac|as|cf|real) /, m => m === 'real ' ? m : '').replace(/ (fc|cf)$/, '');
+  k = ALIAS[k] || k;
+  return { key: 't:' + k, label: cleanAnswer(text) };
+}
+
+/* ---------- room ---------- */
+export function newRoom(code, hostName, opts = {}) {
+  const host = { id: rid(8), token: rid(24), name: cleanName(hostName), online: true, score: 0 };
+  const st = {
+    code, hostId: host.id, phase: 'lobby', players: [host],
+    rounds: opts.rounds || ROUNDS, secs: opts.secs || SECS,
+    used: [], order: [], qi: 0, q: null, answers: {}, group: {}, labels: {}, flags: {}, ok: {}, deadline: null, round: null, final: null, gamesPlayed: 0,
+  };
+  return { st, player: host };
+}
+export function join(st, name) {
+  if (st.phase !== 'lobby') fail('This game has already started.');
+  if (st.players.length >= MAX_PLAYERS) fail('The room is full.');
+  let nm = cleanName(name), n = 2;
+  while (st.players.some(p => p.name.toLowerCase() === nm.toLowerCase())) nm = cleanName(name).slice(0, 13) + ' ' + n++;
+  const p = { id: rid(8), token: rid(24), name: nm, online: true, score: 0 };
+  st.players.push(p);
+  return p;
+}
+export const byToken = (st, token) => st.players.find(p => p.token === token);
+
+export function start(st, p, now = Date.now()) {
+  if (p.id !== st.hostId) fail('Only the room creator can start the game.');
+  if (st.phase !== 'lobby') fail('The game has already started.');
+  if (st.players.length < 2) fail('You need at least 2 players.');
+  for (const x of st.players) x.score = 0;
+  // questions that haven't been asked yet in this room, then start over once they run out
+  let pool = QUESTIONS.map((_, i) => i).filter(i => !st.used.includes(i));
+  if (pool.length < st.rounds) { st.used = []; pool = QUESTIONS.map((_, i) => i); }
+  for (let i = pool.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [pool[i], pool[j]] = [pool[j], pool[i]]; }
+  st.order = pool.slice(0, st.rounds); st.used.push(...st.order); st.qi = 0; st.final = null;
+  begin(st, now);
+}
+function begin(st, now) {
+  st.q = QUESTIONS[st.order[st.qi]];
+  st.answers = {}; st.group = {}; st.labels = {}; st.flags = {}; st.ok = {}; st.round = null;
+  st.phase = 'question'; st.deadline = now + st.secs * 1000;
+}
+const online = st => st.players.filter(p => p.online);
+
+export function submit(st, p, text, now = Date.now()) {
+  if (st.phase !== 'question') fail('Time is up for this question.');
+  const a = cleanAnswer(text);
+  if (!a) delete st.answers[p.id]; else st.answers[p.id] = a;
+  if (online(st).every(x => st.answers[x.id])) toSort(st, now);
+}
+function toSort(st, now) {
+  st.phase = 'sort'; st.deadline = null; st.flags = {}; st.ok = {};
+  for (const [pid, text] of Object.entries(st.answers)) { const { key, label } = keyOf(text); st.group[pid] = key; st.labels[key] = st.labels[key] || label; }
+  if (!Object.keys(st.answers).length) score(st, now); // nobody answered
+}
+
+/* ---------- sorting the answers out together ---------- */
+const stillIn = (st, pid) => st.players.some(p => p.id === pid);
+const reset = st => { st.ok = {}; };
+export function move(st, p, pid, withPid) {
+  if (st.phase !== 'sort') fail('The answers are already settled.');
+  if (!st.answers[pid]) fail('That answer isn’t there.');
+  if (withPid == null) { st.group[pid] = 'u:' + pid; st.labels['u:' + pid] = st.answers[pid]; }
+  else { if (!st.answers[withPid]) fail('That answer isn’t there.'); st.group[pid] = st.group[withPid]; }
+  reset(st);
+}
+export function flag(st, p, pid) {
+  if (st.phase !== 'sort') fail('The answers are already settled.');
+  if (!st.answers[pid]) fail('That answer isn’t there.');
+  if (pid === p.id) fail('You can’t flag your own answer.');
+  const set = new Set(st.flags[pid] || []);
+  set.has(p.id) ? set.delete(p.id) : set.add(p.id);
+  st.flags[pid] = [...set]; reset(st);
+}
+// an answer is thrown out when more than half of the other players say it doesn't fit the question
+export function rejected(st, pid) {
+  const voters = (st.flags[pid] || []).filter(v => v !== pid && stillIn(st, v)).length;
+  return voters * 2 > st.players.filter(x => x.id !== pid).length;
+}
+export function confirm(st, p, now = Date.now()) {
+  if (st.phase !== 'sort') fail('The answers are already settled.');
+  if (st.ok[p.id]) delete st.ok[p.id]; else st.ok[p.id] = true;
+  if (online(st).every(x => st.ok[x.id])) score(st, now);
+}
+export function force(st, p, now = Date.now()) {
+  if (p.id !== st.hostId) fail('Only the room creator can do that.');
+  if (st.phase !== 'sort') fail('The answers are already settled.');
+  score(st, now);
+}
+function score(st, now) {
+  const valid = Object.keys(st.answers).filter(pid => stillIn(st, pid) && !rejected(st, pid));
+  const size = {};
+  for (const pid of valid) size[st.group[pid]] = (size[st.group[pid]] || 0) + 1;
+  const items = [];
+  for (const pid of Object.keys(st.answers)) {
+    if (!stillIn(st, pid)) continue;
+    const bad = rejected(st, pid), key = st.group[pid];
+    const status = bad ? 'rejected' : size[key] === 1 ? 'point' : 'cancelled';
+    if (status === 'point') st.players.find(x => x.id === pid).score++;
+    items.push({ pid, text: st.answers[pid], key, label: st.labels[key] || st.answers[pid], status });
+  }
+  st.round = { items };
+  st.phase = 'scored'; st.deadline = now + SCORED_MS;
+}
+export function next(st, p, now = Date.now()) {
+  if (p.id !== st.hostId) fail('Only the room creator can do that.');
+  if (st.phase !== 'scored') fail('Not yet.');
+  advance(st, now);
+}
+function advance(st, now) {
+  st.qi++;
+  if (st.qi >= st.order.length) {
+    st.phase = 'over'; st.deadline = null; st.gamesPlayed++;
+    st.final = st.players.map(p => ({ pid: p.id, name: p.name, score: p.score }))
+      .map((r, _, all) => ({ ...r, place: 1 + all.filter(o => o.score > r.score).length }))
+      .sort((a, b) => a.place - b.place || a.name.localeCompare(b.name));
+    return;
+  }
+  begin(st, now);
+}
+export function tick(st, now = Date.now()) {
+  if (!st.deadline || now < st.deadline) return false;
+  if (st.phase === 'question') { toSort(st, now); return true; }
+  if (st.phase === 'scored') { advance(st, now); return true; }
+  return false;
+}
+export function again(st, p) {
+  if (p.id !== st.hostId) fail('Only the room creator can do that.');
+  if (st.phase !== 'over') fail('The game isn’t over yet.');
+  st.phase = 'lobby'; st.q = null; st.round = null; st.answers = {}; st.group = {}; st.flags = {}; st.ok = {}; st.deadline = null;
+}
+// someone dropped offline: don't keep waiting for them
+export function refresh(st, now = Date.now()) {
+  if (st.phase === 'question' && online(st).every(x => st.answers[x.id])) toSort(st, now);
+  else if (st.phase === 'sort' && online(st).every(x => st.ok[x.id])) score(st, now);
+}
+export function leave(st, p, now = Date.now()) {
+  const i = st.players.findIndex(x => x.id === p.id); if (i < 0) return;
+  st.players.splice(i, 1);
+  delete st.answers[p.id]; delete st.group[p.id]; delete st.flags[p.id]; delete st.ok[p.id];
+  for (const k of Object.keys(st.flags)) st.flags[k] = st.flags[k].filter(v => v !== p.id);
+  if (!st.players.length) return;
+  if (st.hostId === p.id) st.hostId = st.players[0].id;
+  if (st.phase === 'lobby' || st.phase === 'over') return;
+  if (st.players.length < 2) { st.phase = 'over'; st.deadline = null; st.gamesPlayed++; st.final = st.players.map(x => ({ pid: x.id, name: x.name, score: x.score, place: 1 })); return; }
+  if (st.phase === 'question') { if (online(st).every(x => st.answers[x.id])) toSort(st, now); }
+  else if (st.phase === 'sort') { reset(st); if (online(st).every(x => st.ok[x.id])) score(st, now); }
+}
+
+/* ---------- what each player gets to see ---------- */
+export function viewFor(st, pid, now = Date.now()) {
+  const sorting = st.phase === 'sort' || st.phase === 'scored';
+  let groups = null;
+  if (st.phase === 'sort') {
+    const by = new Map();
+    for (const [id, text] of Object.entries(st.answers)) {
+      if (!stillIn(st, id)) continue;
+      const key = st.group[id];
+      if (!by.has(key)) by.set(key, { key, label: st.labels[key] || text, items: [] });
+      const fl = (st.flags[id] || []).filter(v => stillIn(st, v));
+      by.get(key).items.push({ pid: id, name: st.players.find(x => x.id === id).name, text, flags: fl.length, mine: fl.includes(pid), rejected: rejected(st, id) });
+    }
+    groups = [...by.values()].map(g => ({ ...g, solo: g.items.filter(i => !i.rejected).length === 1 }));
+  } else if (st.phase === 'scored') {
+    const by = new Map();
+    for (const it of st.round.items) {
+      if (!by.has(it.key)) by.set(it.key, { key: it.key, label: it.label, items: [] });
+      by.get(it.key).items.push({ pid: it.pid, name: (st.players.find(x => x.id === it.pid) || {}).name || '?', text: it.text, status: it.status });
+    }
+    groups = [...by.values()].map(g => ({ ...g, solo: g.items.some(i => i.status === 'point') }));
+  }
+  return {
+    code: st.code, phase: st.phase, hostId: st.hostId, you: pid, rounds: st.order.length || st.rounds, qi: st.qi, q: st.q, secs: st.secs,
+    remainingMs: st.deadline ? Math.max(0, st.deadline - now) : 0, totalMs: st.phase === 'scored' ? SCORED_MS : st.secs * 1000,
+    players: st.players.map(p => ({ id: p.id, name: p.name, online: p.online, score: p.score, answered: !!st.answers[p.id], ok: !!st.ok[p.id] })),
+    myAnswer: st.answers[pid] || '', groups, final: st.final, gamesPlayed: st.gamesPlayed,
+    noAnswer: sorting ? st.players.filter(p => !st.answers[p.id]).map(p => p.name) : [],
+  };
+}
