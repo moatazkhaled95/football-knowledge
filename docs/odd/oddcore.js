@@ -85,12 +85,6 @@ const stillIn = (st, pid) => st.players.some(p => p.id === pid);
 const needed = (st, voter) => Object.keys(st.answers).filter(pid => pid !== voter.id && stillIn(st, pid));
 const voted = (st, voter) => needed(st, voter).every(pid => (st.votes[pid] || {})[voter.id]);
 export const allVoted = st => online(st).every(p => voted(st, p));
-export function move(st, p, pid, withPid) {
-  if (st.phase !== 'sort') fail('The answers are already settled.');
-  if (!st.answers[pid]) fail('That answer isn’t there.');
-  if (withPid == null) { st.group[pid] = 'u:' + pid; st.labels['u:' + pid] = st.answers[pid]; }
-  else { if (!st.answers[withPid]) fail('That answer isn’t there.'); st.group[pid] = st.group[withPid]; }
-}
 // v: 'yes' (fits the question) or 'no' (doesn't). Voting the same again takes the vote back.
 export function vote(st, p, pid, v, now = Date.now()) {
   if (st.phase !== 'sort') fail('The answers are already settled.');

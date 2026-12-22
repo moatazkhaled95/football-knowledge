@@ -24,7 +24,6 @@ const clickChip = (page, attr, text) => page.evaluate((a, t) => { const chip = [
 // vote ✓ on every answer that isn't yours (re-reading the page each time, since it redraws after every vote)
 const yesAll = async pages => { for (const p of pages) for (let i = 0; i < 20; i++) { const done = await p.evaluate(() => { const b = document.querySelector('[data-vote="yes"][aria-pressed="false"]'); if (!b) return true; b.click(); return false; }); if (done) break; await sleep(250); } };
 const voteOn = (page, text, v) => page.evaluate((t, vv) => { const chip = [...document.querySelectorAll('.chip')].find(c => c.querySelector('.txt').textContent === t); chip.querySelector('[data-vote="' + vv + '"]').click(); }, text, v);
-const moveChip = (page, text) => page.evaluate(t => { const chip = [...document.querySelectorAll('.chip')].find(c => c.querySelector('.txt').textContent === t); chip.querySelector('[data-move]').click(); }, text);
 
 try {
   const host = await newPage('host'), anna = await newPage('anna', true), ben = await newPage('ben');
@@ -59,17 +58,16 @@ try {
   if (await anna.$('#nextBtn')) throw new Error('guests must not see Next');
   step('Messi and lionel messi cancelled, Ronaldo scored'); await host.click('#nextBtn');
 
-  // round 2: the players say two answers are the same
-  await answer(host, 'Barca'); await answer(anna, 'Bayern'); await answer(ben, 'Xavi');
+  // round 2: different spellings of one club are grouped for you
+  await answer(host, 'Barca'); await answer(anna, 'Barcelona'); await answer(ben, 'Xavi');
   for (const p of all) await until(p, () => !document.getElementById('sortBox').hidden);
-  await moveChip(host, 'Bayern');
-  await host.waitForSelector('#moveDlg[open]'); await host.click('#moveList button[data-with]:not([data-with=""])');
+  if (await host.$('[data-move], #moveDlg')) throw new Error('there is no ⇄ button any more');
   await until(host, () => document.querySelectorAll('.og').length === 2);
   await yesAll([host, anna]); await sleep(300);
   if ((await host.$$('.badge.gold')).length) throw new Error('scored before everyone agreed');
   await yesAll([ben]); await until(host, () => document.querySelector('.badge.gold'));
   s = await scores(host); if (s.Ben !== 2 || s.Hosty !== 0) throw new Error('round 2 scores ' + JSON.stringify(s));
-  step('moved Bayern in with Barca: they cancelled, Xavi scored'); await host.click('#nextBtn');
+  step('Barca and Barcelona grouped: they cancelled, Xavi scored'); await host.click('#nextBtn');
 
   // round 3: two players flag an answer that doesn't fit
   await answer(host, 'Messi'); await answer(anna, 'Neymar'); await answer(ben, 'Pizza');

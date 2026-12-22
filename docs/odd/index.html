@@ -10,7 +10,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bowlby+One&family=Poppins:wght@500;600;700;800&display=swap">
-<link rel="stylesheet" href="odd.css?v=6">
+<link rel="stylesheet" href="odd.css?v=7">
 <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
 </head>
 <body>
@@ -104,8 +104,6 @@
   <section class="panel"><h2 id="msgTitle"></h2><p id="msgText"></p><a class="btn" href="./">Back to start</a></section>
 </main>
 
-<dialog id="moveDlg"><form method="dialog"><h2>Same as…</h2><p class="hint" id="moveWho"></p><div class="move-list" id="moveList"></div><div class="dlg-actions"><button class="btn ghost" value="close">Cancel</button></div></form></dialog>
-
 <dialog id="rules">
   <form method="dialog">
     <h2>How to play</h2>
@@ -113,7 +111,7 @@
       <li>Everyone sees the <b>same football question</b> and has <b>30 seconds</b> to type one answer. Nobody sees the others' answers yet.</li>
       <li>Then all the answers are shown together. Answers that mean the same thing sit in the same cluster: Messi, messi and Lionel Messi count as one.</li>
       <li>If two or more players gave the <b>same answer, it cancels</b> and nobody scores. If your answer is <b>different from everybody else's, you get 1 point</b>.</li>
-      <li>The game groups the obvious ones for you. <b>You decide the rest together.</b> Under every answer you vote <b>✓</b> if it fits the question or <b>✗</b> if it doesn't. If more than half of the other players vote ✗, it doesn't count. Tap <b>⇄</b> to say an answer is the same as another one, or to split it off.</li>
+      <li>Under every answer you vote <b>✓</b> if it fits the question or <b>✗</b> if it doesn't. If more than half of the other players vote ✗, it doesn't count.</li>
       <li>As soon as everyone has voted on every answer, the points are given out. The room creator can also confirm for everyone.</li>
       <li>10 questions per game. The most points wins.</li>
     </ul>
@@ -121,6 +119,6 @@
   </form>
 </dialog>
 <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
-<script type="module" src="odd.js?v=4"></script>
+<script type="module" src="odd.js?v=5"></script>
 </body>
 </html>

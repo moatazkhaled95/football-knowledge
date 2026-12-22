@@ -34,15 +34,12 @@ const voteAll = (st, ps, now, v = 'yes') => { for (const p of ps) for (const pid
   eq(ps.map(p => p.score), [0, 0, 1, 0], 'scores');
   O.tick(st, 32000 + O.SCORED_MS); if (st.phase !== 'question' || st.qi !== 1) throw new Error('auto next');
 }
-{ // moving answers, rejecting answers that don't fit, taking votes back
+{ // rejecting answers that don't fit, taking votes back
   const { st, ps } = room(4); O.start(st, ps[0], 0);
   O.submit(st, ps[0], 'Barca', 0); O.submit(st, ps[1], 'Bayern', 0); O.submit(st, ps[2], 'Barcelona', 0); O.submit(st, ps[3], 'Pizza', 0);
   const v = O.viewFor(st, ps[0].id, 1);
   eq(v.groups.length, 3, 'barca/barcelona auto-grouped'); // Barca + Barcelona, Bayern, Pizza
   O.vote(st, ps[0], ps[1].id, 'yes', 1); O.vote(st, ps[1], ps[0].id, 'yes', 1);
-  O.move(st, ps[2], ps[1].id, ps[0].id); // someone says Bayern is the same as Barca
-  if (O.viewFor(st, ps[0].id, 1).votesIn !== 2) throw new Error('moving keeps the votes');
-  O.move(st, ps[2], ps[1].id, null); // ...and puts it back on its own
   O.vote(st, ps[0], ps[3].id, 'no', 1); if (O.rejected(st, ps[3].id)) throw new Error('1 of 3 others is not a majority');
   O.vote(st, ps[1], ps[3].id, 'no', 1); if (!O.rejected(st, ps[3].id)) throw new Error('2 of 3 others is a majority');
   O.vote(st, ps[1], ps[3].id, 'no', 1); if (O.rejected(st, ps[3].id)) throw new Error('same vote again takes it back');
@@ -91,7 +88,6 @@ const voteAll = (st, ps, now, v = 'yes') => { for (const p of ps) for (const pid
       if (st.phase === 'question') { for (const p of ps) if (st.phase === 'question' && st.players.includes(p) && Math.random() < 0.8) O.submit(st, p, ['Messi', 'Ronaldo', 'Pele', 'Xavi', 'Neymar'][Math.floor(Math.random() * 5)], now); if (st.phase === 'question' && Math.random() < 0.5) O.tick(st, st.deadline + 1); }
       else if (st.phase === 'sort') {
         for (const p of st.players) for (const pid of Object.keys(st.answers)) if (st.phase === 'sort' && pid !== p.id && Math.random() < 0.7) O.vote(st, p, pid, Math.random() < 0.3 ? 'no' : 'yes', now);
-        const ids = Object.keys(st.answers); if (st.phase === 'sort' && ids.length > 1 && Math.random() < 0.3) O.move(st, st.players[0], ids[0], ids[1]);
         if (st.phase === 'sort' && Math.random() < 0.5) O.force(st, st.players.find(x => x.id === st.hostId), now);
       }
       else if (st.phase === 'scored') O.tick(st, st.deadline + 1);

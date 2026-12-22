@@ -95,7 +95,6 @@ function applyAct(p, msg) {
     case 'start': O.start(st, p, now); break;
     case 'submit': O.submit(st, p, String(msg.text || '').slice(0, 60), now); break;
     case 'vote': O.vote(st, p, String(msg.pid), String(msg.v), now); break;
-    case 'move': O.move(st, p, String(msg.pid), msg.with == null ? null : String(msg.with)); break;
     case 'force': O.force(st, p, now); break;
     case 'next': O.next(st, p, now); break;
     case 'again': O.again(st, p); break;
@@ -248,7 +247,7 @@ function renderSort() {
   const v = view, scored = v.phase === 'scored', isHost = v.hostId === myPid;
   $('#sortHelp').innerHTML = scored
     ? 'Points are in. The next question starts in a moment.'
-    : 'Same answers cancel out; a different answer scores. Vote <b>✓</b> if an answer fits the question and <b>✗</b> if it doesn’t. Tap <b>⇄</b> to say it is the same as another answer. The points come as soon as everyone has voted.';
+    : 'Same answers cancel out; a different answer scores. Vote <b>✓</b> if an answer fits the question and <b>✗</b> if it doesn’t. The points come as soon as everyone has voted.';
   $('#groups').innerHTML = v.groups.map(g => {
     const live = g.items.filter(i => scored ? i.status !== 'rejected' : !i.rejected).length;
     const cls = scored ? (g.solo ? 'solo' : live > 1 ? 'pair' : '') : (g.solo ? 'solo' : live > 1 ? 'pair' : '');
@@ -260,7 +259,7 @@ function renderSort() {
       : `<div class="chip ${i.rejected ? 'rej' : ''}"><div class="row">${av(i.pid, i.name)}<span class="txt">${esc(i.text)}</span><span class="who">${esc(i.name)}</span></div>
           <div class="acts">${i.pid !== myPid
             ? `<button type="button" class="yes" data-vote="yes" data-pid="${esc(i.pid)}" aria-pressed="${i.mine === 'yes'}" aria-label="Right: fits the question" title="Right: fits the question">✓${i.yes ? ' ' + i.yes : ''}</button><button type="button" class="no" data-vote="no" data-pid="${esc(i.pid)}" aria-pressed="${i.mine === 'no'}" aria-label="Wrong: doesn’t fit the question" title="Wrong: doesn’t fit the question">✗${i.no ? ' ' + i.no : ''}</button>`
-            : `<span class="tally">✓ ${i.yes} · ✗ ${i.no}</span>`}<button type="button" class="same" data-move="${esc(i.pid)}" aria-label="Same as another answer" title="Same as another answer">⇄</button></div></div>`).join('');
+            : `<span class="tally">✓ ${i.yes} · ✗ ${i.no}</span>`}</div></div>`).join('');
     return `<div class="og ${cls}"><div class="og-head"><b>${esc(g.label)}</b>${badge}</div>${items}</div>`;
   }).join('');
   $('#noAnswer').textContent = v.noAnswer.length ? `No answer: ${v.noAnswer.join(', ')}` : '';
@@ -288,23 +287,11 @@ document.addEventListener('click', e => {
   if (t.id === 'startBtn') { doAct('start'); return; }
   if (t.dataset.kick) { doAct('kick', { pid: t.dataset.kick }); return; }
   if (t.dataset.vote) { doAct('vote', { pid: t.dataset.pid, v: t.dataset.vote }); return; }
-  if (t.dataset.move) { openMove(t.dataset.move); return; }
-  if (t.dataset.with !== undefined) { $('#moveDlg').close(); doAct('move', { pid: t.dataset.pid, with: t.dataset.with || null }); return; }
   if (t.id === 'forceBtn') { doAct('force'); return; }
   if (t.id === 'nextBtn') { doAct('next'); return; }
   if (t.id === 'againBtn') { doAct('again'); return; }
   if (t.id === 'leaveBtn' || t.id === 'leaveBtn2') { if (confirm('Leave the game?')) leave(); return; }
 });
-function openMove(pid) {
-  const item = view.groups.flatMap(g => g.items).find(i => i.pid === pid); if (!item) return;
-  $('#moveWho').textContent = `${item.name}: “${item.text}”`;
-  const opts = view.groups.map(g => ({ g, other: g.items.find(i => i.pid !== pid) })).filter(o => o.other && !o.g.items.some(i => i.pid === pid));
-  $('#moveList').innerHTML = opts.map(o => `<button type="button" data-pid="${esc(pid)}" data-with="${esc(o.other.pid)}">Same as: ${esc(o.g.label)}</button>`).join('')
-    + (view.groups.find(g => g.items.some(i => i.pid === pid)).items.length > 1 ? `<button type="button" data-pid="${esc(pid)}" data-with="">Separate answer on its own</button>` : '')
-    || '<p class="hint">There is no other answer to group it with.</p>';
-  if (!$('#moveList').children.length) $('#moveList').innerHTML = '<p class="hint">There is no other answer to group it with.</p>';
-  $('#moveDlg').showModal();
-}
 $('#answerForm').addEventListener('submit', async e => {
   e.preventDefault();
   const text = $('#answerInput').value.trim(); if (!text) return;
