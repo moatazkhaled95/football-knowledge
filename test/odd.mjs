@@ -7,8 +7,8 @@ const room = (n = 3, opts = {}) => {
   const ps = [player]; for (let i = 1; i < n; i++) ps.push(O.join(st, 'P' + i));
   return { st, ps };
 };
-// everyone votes on every answer but their own
-const voteAll = (st, ps, now, v = 'yes') => { for (const p of ps) for (const pid of Object.keys(st.answers)) if (st.phase === 'sort' && pid !== p.id && st.players.includes(p) && !(st.votes[pid] || {})[p.id]) O.vote(st, p, pid, v, now); };
+// everyone votes on every answer that nobody else gave, except their own (matching answers cancel without a vote)
+const voteAll = (st, ps, now, v = 'yes') => { for (const p of ps) for (const pid of Object.keys(st.answers)) if (st.phase === 'sort' && pid !== p.id && O.isSolo(st, pid) && st.players.includes(p) && !(st.votes[pid] || {})[p.id]) O.vote(st, p, pid, v, now); };
 { // lobby rules
   const { st, ps } = room(2);
   expectFail(() => O.start(st, ps[1])); // only the creator starts
@@ -26,10 +26,13 @@ const voteAll = (st, ps, now, v = 'yes') => { for (const p of ps) for (const pid
   const v = O.viewFor(st, ps[0].id, 31000);
   eq(v.groups.length, 2, 'two groups'); eq(v.noAnswer, ['P3'], 'no answer');
   const g = v.groups.find(x => x.items.length === 2); if (!g || g.solo) throw new Error('messi group');
-  eq([v.votesIn, v.votesNeeded], [0, 2 + 2 + 2 + 3], 'votes needed: nobody votes on their own answer');
+  eq([v.votesIn, v.votesNeeded], [0, 3], 'only Ronaldo needs votes (3 others); Messi and lionel messi cancel by themselves');
+  expectFail(() => O.vote(st, ps[2], ps[0].id, 'yes', 32000)); // the matching answers need no vote
+  const gv = v.groups.find(x => x.items.length === 2); if (gv.items.some(i => i.votable)) throw new Error('matching answers have no buttons');
+  if (!v.groups.find(x => x.items.length === 1).items[0].votable) throw new Error('a lone answer has buttons');
   expectFail(() => O.vote(st, ps[0], ps[0].id, 'yes', 32000)); // not on your own answer
   expectFail(() => O.vote(st, ps[0], ps[1].id, 'maybe', 32000));
-  voteAll(st, ps.slice(0, 3), 32000); if (st.phase !== 'sort') throw new Error('P3 has not voted yet');
+  voteAll(st, ps.slice(0, 2), 32000); if (st.phase !== 'sort') throw new Error('P3 has not voted yet');
   voteAll(st, ps, 32000);
   if (st.phase !== 'scored') throw new Error('last vote in -> scored');
   eq(ps.map(p => p.score), [0, 0, 1, 0], 'scores');
@@ -40,7 +43,8 @@ const voteAll = (st, ps, now, v = 'yes') => { for (const p of ps) for (const pid
   O.submit(st, ps[0], 'Barca', 0); O.submit(st, ps[1], 'Bayern', 0); O.submit(st, ps[2], 'Barcelona', 0); O.submit(st, ps[3], 'Pizza', 0);
   const v = O.viewFor(st, ps[0].id, 1);
   eq(v.groups.length, 3, 'barca/barcelona auto-grouped'); // Barca + Barcelona, Bayern, Pizza
-  O.vote(st, ps[0], ps[1].id, 'yes', 1); O.vote(st, ps[1], ps[0].id, 'yes', 1);
+  O.vote(st, ps[0], ps[1].id, 'yes', 1);
+  expectFail(() => O.vote(st, ps[1], ps[0].id, 'yes', 1)); // Barca and Barcelona match: no vote
   O.vote(st, ps[0], ps[3].id, 'no', 1); if (O.rejected(st, ps[3].id)) throw new Error('1 of 3 others is not a majority');
   O.vote(st, ps[1], ps[3].id, 'no', 1); if (!O.rejected(st, ps[3].id)) throw new Error('2 of 3 others is a majority');
   O.vote(st, ps[1], ps[3].id, 'no', 1); if (O.rejected(st, ps[3].id)) throw new Error('same vote again takes it back');
@@ -105,7 +109,7 @@ const voteAll = (st, ps, now, v = 'yes') => { for (const p of ps) for (const pid
       now += 1000;
       if (st.phase === 'question') { for (const p of ps) if (st.phase === 'question' && st.players.includes(p) && Math.random() < 0.8) O.submit(st, p, ['Messi', 'Ronaldo', 'Pele', 'Xavi', 'Neymar'][Math.floor(Math.random() * 5)], now); if (st.phase === 'question' && Math.random() < 0.5) O.tick(st, st.deadline + 1); }
       else if (st.phase === 'sort') {
-        for (const p of st.players) for (const pid of Object.keys(st.answers)) if (st.phase === 'sort' && pid !== p.id && Math.random() < 0.7) O.vote(st, p, pid, Math.random() < 0.3 ? 'no' : 'yes', now);
+        for (const p of st.players) for (const pid of Object.keys(st.answers)) if (st.phase === 'sort' && pid !== p.id && O.isSolo(st, pid) && Math.random() < 0.7) O.vote(st, p, pid, Math.random() < 0.3 ? 'no' : 'yes', now);
         if (st.phase === 'sort' && Math.random() < 0.5) O.force(st, st.players.find(x => x.id === st.hostId), now);
       }
       else if (st.phase === 'scored') O.tick(st, st.deadline + 1);

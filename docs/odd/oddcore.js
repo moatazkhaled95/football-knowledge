@@ -103,8 +103,10 @@ function toSort(st, now) {
 
 /* ---------- sorting the answers out together ---------- */
 const stillIn = (st, pid) => st.players.some(p => p.id === pid);
-// everyone votes ✓ or ✗ on every answer except their own; when the last vote is in, the points are given out
-const needed = (st, voter) => Object.keys(st.answers).filter(pid => pid !== voter.id && stillIn(st, pid));
+// Answers that match cancel out by themselves, so they need no vote. Only an answer nobody else gave is voted on: ✓ it fits the question, ✗ it doesn't.
+// Everyone votes on every such answer except their own; when the last vote is in, the points are given out.
+export const isSolo = (st, pid) => !!st.answers[pid] && Object.keys(st.answers).filter(x => stillIn(st, x) && st.group[x] === st.group[pid]).length === 1;
+const needed = (st, voter) => Object.keys(st.answers).filter(pid => pid !== voter.id && stillIn(st, pid) && isSolo(st, pid));
 const voted = (st, voter) => needed(st, voter).every(pid => (st.votes[pid] || {})[voter.id]);
 export const allVoted = st => online(st).every(p => voted(st, p));
 // v: 'yes' (fits the question) or 'no' (doesn't). Voting the same again takes the vote back.
@@ -113,6 +115,7 @@ export function vote(st, p, pid, v, now = Date.now()) {
   if (st.phase !== 'sort') fail('The answers are already settled.');
   if (!st.answers[pid]) fail('That answer isn’t there.');
   if (pid === p.id) fail('You can’t vote on your own answer.');
+  if (!isSolo(st, pid)) fail('Someone gave the same answer, so it cancels without a vote.');
   if (v !== 'yes' && v !== 'no') fail('Vote ✓ or ✗.');
   const m = st.votes[pid] = st.votes[pid] || {};
   if (m[p.id] === v) delete m[p.id]; else m[p.id] = v;
@@ -200,9 +203,9 @@ export function viewFor(st, pid, now = Date.now()) {
       if (!stillIn(st, id)) continue;
       const key = st.group[id];
       if (!by.has(key)) by.set(key, { key, label: st.labels[key] || text, items: [] });
-      by.get(key).items.push({ pid: id, name: st.players.find(x => x.id === id).name, text, yes: count(st, id, 'yes'), no: count(st, id, 'no'), mine: (st.votes[id] || {})[pid] || null, rejected: rejected(st, id) });
+      by.get(key).items.push({ pid: id, votable: false, name: st.players.find(x => x.id === id).name, text, yes: count(st, id, 'yes'), no: count(st, id, 'no'), mine: (st.votes[id] || {})[pid] || null, rejected: rejected(st, id) });
     }
-    groups = [...by.values()].map(g => ({ ...g, solo: g.items.filter(i => !i.rejected).length === 1 }));
+    groups = [...by.values()].map(g => ({ ...g, items: g.items.map(i => ({ ...i, votable: g.items.length === 1 })), solo: g.items.filter(i => !i.rejected).length === 1 }));
   } else if (st.phase === 'scored') {
     const by = new Map();
     for (const it of st.round.items) {

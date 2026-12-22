@@ -1,5 +1,5 @@
 // Odd One Out: UI and peer-to-peer networking. The room creator's browser holds the game (oddcore.js); the others connect over WebRTC.
-import * as O from './oddcore.js?v=31';
+import * as O from './oddcore.js?v=32';
 
 const PREFIX = 'fk-odd-v1-';
 const $ = s => document.querySelector(s);
@@ -252,7 +252,7 @@ function renderSort() {
   const v = view, scored = v.phase === 'scored', isHost = v.hostId === myPid;
   $('#sortHelp').innerHTML = scored
     ? 'Points are in. The next question starts in a moment.'
-    : 'Same answers cancel out; a different answer scores. Vote <b>✓</b> if an answer fits the question and <b>✗</b> if it doesn’t. The points come as soon as everyone has voted.';
+    : 'Same answers cancel out by themselves. Vote <b>✓</b> if an answer nobody else gave fits the question, and <b>✗</b> if it doesn’t. The points come as soon as everyone has voted.';
   $('#groups').innerHTML = v.groups.map(g => {
     const live = g.items.filter(i => scored ? i.status !== 'rejected' : !i.rejected).length;
     const cls = scored ? (g.solo ? 'solo' : live > 1 ? 'pair' : '') : (g.solo ? 'solo' : live > 1 ? 'pair' : '');
@@ -262,9 +262,9 @@ function renderSort() {
     const items = g.items.map(i => scored
       ? `<div class="chip ${i.status === 'point' ? 'won' : ''} ${i.status === 'rejected' ? 'rej' : ''}"><div class="row">${av(i.pid, i.name)}<span class="txt">${esc(i.text)}</span><span class="who">${esc(i.name)}</span>${i.status === 'rejected' ? '<span class="badge bad">didn’t fit</span>' : ''}</div></div>`
       : `<div class="chip ${i.rejected ? 'rej' : ''}"><div class="row">${av(i.pid, i.name)}<span class="txt">${esc(i.text)}</span><span class="who">${esc(i.name)}</span></div>
-          <div class="acts">${i.pid !== myPid
+          ${!i.votable ? '' : `<div class="acts">${i.pid !== myPid
             ? `<button type="button" class="yes" data-vote="yes" data-pid="${esc(i.pid)}" aria-pressed="${i.mine === 'yes'}" aria-label="Right: fits the question" title="Right: fits the question">✓${i.yes ? ' ' + i.yes : ''}</button><button type="button" class="no" data-vote="no" data-pid="${esc(i.pid)}" aria-pressed="${i.mine === 'no'}" aria-label="Wrong: doesn’t fit the question" title="Wrong: doesn’t fit the question">✗${i.no ? ' ' + i.no : ''}</button>`
-            : `<span class="tally">✓ ${i.yes} · ✗ ${i.no}</span>`}</div></div>`).join('');
+            : `<span class="tally">✓ ${i.yes} · ✗ ${i.no}</span>`}</div>`}</div>`).join('');
     return `<div class="og ${cls}"><div class="og-head"><b>${esc(g.label)}</b>${badge}</div>${items}</div>`;
   }).join('');
   $('#noAnswer').textContent = v.noAnswer.length ? `No answer: ${v.noAnswer.join(', ')}` : '';

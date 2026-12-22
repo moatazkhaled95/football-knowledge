@@ -51,7 +51,9 @@ try {
   for (const p of all) await until(p, () => !document.getElementById('sortBox').hidden);
   const groups = await host.$$eval('.og', g => g.length); if (groups !== 2) throw new Error('round 1 groups ' + groups);
   if (await host.$('#confirmBtn')) throw new Error('there is no Looks right button any more');
-  for (const p of all) { const n = await p.$$eval('.chip .acts .yes', b => b.length); if (n !== 2) throw new Error('every answer but your own has ✓: ' + n); }
+  // Messi and lionel messi cancel by themselves: only Ronaldo is voted on, by everyone but Ben
+  for (const [p, want] of [[host, 1], [anna, 1], [ben, 0]]) { const n = await p.$$eval('.chip .acts .yes', b => b.length); if (n !== want) throw new Error('✓ buttons: ' + n + ' instead of ' + want); }
+  if (await host.$$eval('.og', gs => gs.find(g => g.querySelectorAll('.chip').length === 2).querySelectorAll('.acts').length)) throw new Error('matching answers must have no buttons');
   await yesAll(all);
   for (const p of all) await until(p, () => document.querySelector('.badge.gold'));
   let s = await scores(host); if (s.Ben !== 1 || s.Hosty !== 0 || s.Anna !== 0) throw new Error('round 1 scores ' + JSON.stringify(s));
@@ -63,9 +65,9 @@ try {
   for (const p of all) await until(p, () => !document.getElementById('sortBox').hidden);
   if (await host.$('[data-move], #moveDlg')) throw new Error('there is no ⇄ button any more');
   await until(host, () => document.querySelectorAll('.og').length === 2);
-  await yesAll([host, anna]); await sleep(300);
-  if ((await host.$$('.badge.gold')).length) throw new Error('scored before everyone agreed');
-  await yesAll([ben]); await until(host, () => document.querySelector('.badge.gold'));
+  await yesAll([host]); await sleep(300);
+  if ((await host.$$('.badge.gold')).length) throw new Error('scored before everyone had voted');
+  await yesAll([anna]); await until(host, () => document.querySelector('.badge.gold')); // Ben wrote Xavi himself: nothing for him to vote on
   s = await scores(host); if (s.Ben !== 2 || s.Hosty !== 0) throw new Error('round 2 scores ' + JSON.stringify(s));
   step('Barca and Barcelona grouped: they cancelled, Xavi scored'); await host.click('#nextBtn');
 
