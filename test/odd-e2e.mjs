@@ -81,6 +81,18 @@ try {
 
   // rounds 4-9: the room creator can confirm for everyone; round 10 ends by itself when the votes are in
   for (let r = 4; r <= 10; r++) {
+    if (r === 4) { // anyone can pause; the clock stands still; anyone can resume
+      await until(anna, () => !document.getElementById('answerBox').hidden);
+      await anna.$eval('#pauseBtn', b => b.click());
+      for (const p of all) await until(p, () => !document.getElementById('pausedBox').hidden);
+      const t1 = await host.$eval('#timerNum', e => e.textContent); await sleep(1700);
+      const t2 = await host.$eval('#timerNum', e => e.textContent); if (t1 !== t2) throw new Error('the clock ran while paused: ' + t1 + ' -> ' + t2);
+      if (!(await ben.$eval('#answerInput', e => e.disabled))) throw new Error('answering must be blocked while paused');
+      await host.screenshot({ path: 'shot-odd-paused.png' });
+      await ben.$eval('#resumeBtn', b => b.click());
+      for (const p of all) await until(p, () => document.getElementById('pausedBox').hidden);
+      step('Anna paused, everyone saw it, the clock stood still, Ben resumed');
+    }
     await answer(host, 'A'); await answer(anna, 'A'); await answer(ben, 'B');
     for (const p of all) await until(p, () => !document.getElementById('sortBox').hidden);
     if (r === 4) { await host.screenshot({ path: 'shot-odd-sort.png' }); await anna.screenshot({ path: 'shot-odd-mobile.png', fullPage: true }); }

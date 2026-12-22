@@ -1,5 +1,5 @@
 // Odd One Out: UI and peer-to-peer networking. The room creator's browser holds the game (oddcore.js); the others connect over WebRTC.
-import * as O from './oddcore.js?v=27';
+import * as O from './oddcore.js?v=31';
 
 const PREFIX = 'fk-odd-v1-';
 const $ = s => document.querySelector(s);
@@ -93,6 +93,7 @@ function applyAct(p, msg) {
   const now = Date.now();
   switch (msg.a) {
     case 'start': O.start(st, p, now); break;
+    case 'pause': O.setPaused(st, p, !!msg.v, now); break;
     case 'submit': O.submit(st, p, String(msg.text || '').slice(0, 60), now); break;
     case 'vote': O.vote(st, p, String(msg.pid), String(msg.v), now); break;
     case 'force': O.force(st, p, now); break;
@@ -226,6 +227,7 @@ function renderGame() {
   show('game');
   const v = view, key = v.phase + v.qi;
   $('#qCount').textContent = `Question ${v.qi + 1} of ${v.rounds}`;
+  $('#qLevel').textContent = v.level || ''; $('#qLevel').className = 'lv lv-' + (v.level || '');
   document.title = `${v.q ? 'Q' + (v.qi + 1) + '/' + v.rounds + ' · ' : ''}Odd One Out`;
   $('#qText').textContent = v.q || '';
   // the answer box keeps what you've typed: it is only reset when a new question starts
@@ -241,6 +243,9 @@ function renderGame() {
   if (!$('#sortBox').hidden) renderSort();
   // the strip keeps everyone in the same place; a green glow shows who has answered, and later who has finished voting
   $('#scores').innerHTML = v.players.map(p => `<li class="${p.id === myPid ? 'you' : ''}${(v.phase === 'question' && p.answered) || (v.phase === 'sort' && p.ok) ? ' done' : ''}${p.online ? '' : ' off'}">${av(p.id, p.name)}<span class="grow">${esc(p.name)}${p.online ? '' : ' (offline)'}</span><b>${p.score}</b></li>`).join('');
+  $('#pausedBox').hidden = !v.paused;
+  if (v.paused) $('#pausedBy').textContent = `Paused by ${v.paused.by}`;
+  $('#answerInput').disabled = !!v.paused; $('#answerBtn').disabled = !!v.paused;
   tickTimer();
 }
 function renderSort() {
@@ -270,8 +275,9 @@ function renderSort() {
 }
 function tickTimer() {
   const v = view; if (!v || $('#game').hidden) return;
-  const left = v.remainingMs ? Math.max(0, v.remainingMs - (performance.now() - viewAt)) : 0;
+  const left = v.remainingMs ? Math.max(0, v.remainingMs - (v.paused ? 0 : performance.now() - viewAt)) : 0;
   const t = $('#timer'), timed = v.phase === 'question' || v.phase === 'scored';
+  $('#pauseBtn').textContent = v.paused ? '▶ Resume' : '❚❚ Pause';
   $('#timerBar').style.strokeDashoffset = timed && v.totalMs ? 276.46 * (1 - left / v.totalMs) : 0;
   $('#timerNum').textContent = timed ? Math.ceil(left / 1000) : 'Sort!';
   t.classList.toggle('word', !timed);
@@ -288,6 +294,8 @@ document.addEventListener('click', e => {
   if (t.dataset.kick) { doAct('kick', { pid: t.dataset.kick }); return; }
   if (t.dataset.vote) { doAct('vote', { pid: t.dataset.pid, v: t.dataset.vote }); return; }
   if (t.id === 'forceBtn') { doAct('force'); return; }
+  if (t.id === 'pauseBtn') { doAct('pause', { v: !view.paused }); return; }
+  if (t.id === 'resumeBtn') { doAct('pause', { v: false }); return; }
   if (t.id === 'nextBtn') { doAct('next'); return; }
   if (t.id === 'againBtn') { doAct('again'); return; }
   if (t.id === 'leaveBtn' || t.id === 'leaveBtn2') { if (confirm('Leave the game?')) leave(); return; }

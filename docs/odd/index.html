@@ -10,7 +10,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bowlby+One&family=Poppins:wght@500;600;700;800&display=swap">
-<link rel="stylesheet" href="odd.css?v=7">
+<link rel="stylesheet" href="odd.css?v=9">
 <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
 </head>
 <body>
@@ -59,11 +59,14 @@
 
 <!-- ============ GAME ============ -->
 <main id="game" class="screen" hidden>
-  <ol class="strip" id="scores" aria-label="Players and scores"></ol>
+  <div class="topbar">
+    <ol class="strip" id="scores" aria-label="Players and scores"></ol>
+    <div class="topbtns"><button class="pausebtn" type="button" id="pauseBtn">❚❚ Pause</button><button class="pausebtn" type="button" id="leaveBtn">Leave</button></div>
+  </div>
 
   <section class="stage">
     <div class="qwrap">
-      <div class="qnum" id="qCount"></div>
+      <div class="qnum"><span id="qCount"></span><span class="lv" id="qLevel"></span></div>
       <h2 class="qtext" id="qText"></h2>
     </div>
     <div class="ring" id="timer">
@@ -79,8 +82,6 @@
     <div class="sort-actions" id="sortActions"></div>
   </section>
 
-  <div class="foot"><button class="link" type="button" id="leaveBtn">Leave game</button></div>
-
   <section class="askbar" id="answerBox" hidden>
     <p class="hint" id="answerHint"></p>
     <form id="answerForm" autocomplete="off">
@@ -91,6 +92,10 @@
 </main>
 
 <!-- ============ FULL TIME ============ -->
+<div id="pausedBox" class="paused" hidden>
+  <div class="paused-card"><h2>Paused</h2><p id="pausedBy"></p><button class="btn" type="button" id="resumeBtn">▶ Resume</button></div>
+</div>
+
 <main id="over" class="screen" hidden>
   <section class="panel">
     <h2>Full time</h2>
@@ -113,12 +118,13 @@
       <li>If two or more players gave the <b>same answer, it cancels</b> and nobody scores. If your answer is <b>different from everybody else's, you get 1 point</b>.</li>
       <li>Under every answer you vote <b>✓</b> if it fits the question or <b>✗</b> if it doesn't. If more than half of the other players vote ✗, it doesn't count.</li>
       <li>As soon as everyone has voted on every answer, the points are given out. The room creator can also confirm for everyone.</li>
-      <li>10 questions per game. The most points wins.</li>
+      <li>Anyone can <b>pause</b> the game with the Pause button next to the timer, and anyone can resume it.</li>
+      <li>10 questions per game, from easy to hard: 3 easy, 5 medium and 2 hard. The most points wins.</li>
     </ul>
     <div class="dlg-actions"><button class="btn" value="close">Got it</button></div>
   </form>
 </dialog>
 <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
-<script type="module" src="odd.js?v=5"></script>
+<script type="module" src="odd.js?v=11"></script>
 </body>
 </html>

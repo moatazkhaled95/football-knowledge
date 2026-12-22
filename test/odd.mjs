@@ -1,4 +1,5 @@
 import * as O from '../docs/odd/oddcore.js';
+import { QUESTIONS } from '../docs/odd/questions.js';
 const expectFail = fn => { try { fn(); } catch (e) { if (e instanceof O.GameError) return; throw e; } throw new Error('illegal move was allowed'); };
 const eq = (a, b, m) => { if (JSON.stringify(a) !== JSON.stringify(b)) throw new Error(m + ': ' + JSON.stringify(a) + ' != ' + JSON.stringify(b)); };
 const room = (n = 3, opts = {}) => {
@@ -80,6 +81,23 @@ const voteAll = (st, ps, now, v = 'yes') => { for (const p of ps) for (const pid
   const n = room(2); O.start(n.st, n.ps[0], 0); O.tick(n.st, 31000); if (n.st.phase !== 'scored') throw new Error('nobody answered');
   const h = room(3); O.leave(h.st, h.ps[0]); if (h.st.hostId !== h.ps[1].id) throw new Error('host passes on');
 }
+{ // pause: the clock stops, nothing can be played, anyone can resume, and it carries on where it was
+  const { st, ps } = room(3); O.start(st, ps[0], 0);
+  expectFail(() => O.setPaused(O.newRoom('LOBBY', 'A').st, ps[0], true, 0)); // nothing to pause in the lobby
+  O.setPaused(st, ps[1], true, 10000); // 20 s left
+  if (st.deadline !== null || !st.paused || O.viewFor(st, ps[0].id, 99999).remainingMs !== 20000 || O.viewFor(st, ps[0].id, 99999).paused.by !== 'P1') throw new Error('pause');
+  expectFail(() => O.submit(st, ps[0], 'Messi', 20000));
+  if (O.tick(st, 999999)) throw new Error('paused clock must not run');
+  O.setPaused(st, ps[2], false, 50000);
+  if (st.deadline !== 70000 || st.paused) throw new Error('resume: ' + st.deadline);
+  O.submit(st, ps[0], 'a', 50000); O.submit(st, ps[1], 'b', 50000); O.submit(st, ps[2], 'c', 50000);
+  O.setPaused(st, ps[0], true, 51000); expectFail(() => O.vote(st, ps[0], ps[1].id, 'yes', 51000)); expectFail(() => O.force(st, ps[0], 51000));
+  O.setPaused(st, ps[0], false, 52000); O.setPaused(st, ps[0], false, 52000); // resuming twice is harmless
+  O.force(st, ps[0], 53000); O.setPaused(st, ps[1], true, 54000); expectFail(() => O.next(st, ps[0], 54000));
+  O.setPaused(st, ps[1], false, 56000); if (st.deadline !== 53000 + O.SCORED_MS + 2000) throw new Error('scored clock after pause: ' + st.deadline);
+  O.setPaused(st, ps[1], true, 56000); O.leave(st, ps[2], 56000); O.setPaused(st, ps[0], false, 57000); // someone leaves while paused
+  if (st.paused) throw new Error('resume after leaving');
+}
 { // random games finish and keep the rules
   for (let g = 0; g < 200; g++) {
     const { st, ps } = room(2 + (g % 5), { rounds: 4 }); O.start(st, ps[0], 0); let now = 0, guard = 0;
@@ -96,5 +114,18 @@ const voteAll = (st, ps, now, v = 'yes') => { for (const p of ps) for (const pid
     if (st.phase !== 'over') throw new Error('game did not finish');
     const total = st.players.reduce((s, p) => s + p.score, 0); if (total > st.rounds * st.players.length) throw new Error('too many points');
   }
+}
+{ // each game mixes the levels and goes from easy to hard; questions don't repeat inside a room
+  const { st, ps } = room(2, { rounds: 10 }); const seen = new Set();
+  for (let g = 0; g < 6; g++) {
+    O.start(st, ps[0], 0);
+    const levels = st.order.map(i => QUESTIONS[i].d);
+    eq(levels, ['easy', 'easy', 'easy', 'medium', 'medium', 'medium', 'medium', 'medium', 'hard', 'hard'], 'levels of a game');
+    if (O.viewFor(st, ps[0].id, 0).level !== 'easy') throw new Error('view shows the level');
+    if (g < 3) for (const i of st.order) { if (seen.has(i)) throw new Error('repeated question'); seen.add(i); }
+    st.phase = 'lobby';
+  }
+  const lv = d => QUESTIONS.filter(x => x.d === d).length;
+  if (lv('easy') < 15 || lv('medium') < 20 || lv('hard') < 12) throw new Error('not enough questions per level');
 }
 console.log('odd one out OK');
