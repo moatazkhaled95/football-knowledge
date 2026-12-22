@@ -33,7 +33,7 @@ export function newRoom(code, hostName, opts = {}) {
   const st = {
     code, hostId: host.id, phase: 'lobby', players: [host],
     rounds: opts.rounds || ROUNDS, secs: opts.secs || SECS,
-    used: [], order: [], qi: 0, q: null, level: null, answers: {}, group: {}, labels: {}, votes: {}, deadline: null, paused: null, round: null, final: null, gamesPlayed: 0,
+    used: [], order: [], qi: 0, q: null, level: null, answers: {}, group: {}, labels: {}, votes: {}, deadline: null, paused: null, round: null, final: null, gamesPlayed: 0, scores: {}, seasonPending: false,
   };
   return { st, player: host };
 }
@@ -153,13 +153,22 @@ export function next(st, p, now = Date.now()) {
   if (st.phase !== 'scored') fail('Not yet.');
   advance(st, now);
 }
+// full time: the room's running leaderboard is updated, and the room creator's browser adds the game to the season table
+function finish(st, final) {
+  st.phase = 'over'; st.deadline = null; st.paused = null; st.gamesPlayed++; st.final = final;
+  st.scores = st.scores || {};
+  for (const r of final) {
+    const sc = st.scores[r.pid] = st.scores[r.pid] || { name: r.name, points: 0, wins: 0, games: 0 };
+    sc.name = r.name; sc.points += r.score; sc.games++; if (r.place === 1) sc.wins++;
+  }
+  st.seasonPending = true;
+}
 function advance(st, now) {
   st.qi++;
   if (st.qi >= st.order.length) {
-    st.phase = 'over'; st.deadline = null; st.paused = null; st.gamesPlayed++;
-    st.final = st.players.map(p => ({ pid: p.id, name: p.name, score: p.score }))
+    finish(st, st.players.map(p => ({ pid: p.id, name: p.name, score: p.score }))
       .map((r, _, all) => ({ ...r, place: 1 + all.filter(o => o.score > r.score).length }))
-      .sort((a, b) => a.place - b.place || a.name.localeCompare(b.name));
+      .sort((a, b) => a.place - b.place || a.name.localeCompare(b.name)));
     return;
   }
   begin(st, now);
@@ -188,9 +197,45 @@ export function leave(st, p, now = Date.now()) {
   if (!st.players.length) return;
   if (st.hostId === p.id) st.hostId = st.players[0].id;
   if (st.phase === 'lobby' || st.phase === 'over') return;
-  if (st.players.length < 2) { st.phase = 'over'; st.deadline = null; st.paused = null; st.gamesPlayed++; st.final = st.players.map(x => ({ pid: x.id, name: x.name, score: x.score, place: 1 })); return; }
+  if (st.players.length < 2) { finish(st, st.players.map(x => ({ pid: x.id, name: x.name, score: x.score, place: 1 }))); return; }
   if (st.phase === 'question') { if (online(st).every(x => st.answers[x.id])) toSort(st, now); }
   else if (st.phase === 'sort') { if (allVoted(st)) score(st, now); }
+}
+
+/* ---------- leaderboards ---------- */
+// ranked by total points; wins break a tie
+const rankRows = rows => {
+  rows.sort((a, b) => b.points - a.points || b.wins - a.wins || a.name.localeCompare(b.name));
+  return rows.map(r => ({ ...r, rank: 1 + rows.filter(o => o.points > r.points || (o.points === r.points && o.wins > r.wins)).length }));
+};
+// this room: everything the players have scored in all the games played here
+export function leaderboard(st) {
+  const here = new Set(st.players.map(p => p.id));
+  return rankRows(Object.entries(st.scores || {}).map(([pid, sc]) => ({ pid, ...sc, here: here.has(pid) })));
+}
+// the season table lives on across rooms, so players are matched by name
+export function addToSeason(season, final) {
+  const players = { ...(season?.players || {}) };
+  for (const r of final) {
+    const key = '~' + r.name.toLowerCase();
+    const old = players[key] || { points: 0, wins: 0, games: 0 };
+    players[key] = { name: r.name, points: old.points + r.score, wins: old.wins + (r.place === 1 ? 1 : 0), games: old.games + 1 };
+  }
+  return { games: (season?.games || 0) + 1, players };
+}
+// someone changed their name: move their points to the new one, adding them up if it's already in the table
+export function renameInSeason(season, from, to) {
+  const players = { ...(season?.players || {}) };
+  const oldKey = '~' + String(from).toLowerCase(), old = players[oldKey];
+  const name = String(to || '').replace(/\s+/g, ' ').trim().slice(0, 16);
+  if (!old || !name) return season;
+  delete players[oldKey];
+  const key = '~' + name.toLowerCase(), had = players[key] || { points: 0, wins: 0, games: 0 };
+  players[key] = { name, points: had.points + old.points, wins: had.wins + old.wins, games: had.games + old.games };
+  return { games: season.games, players };
+}
+export function seasonTable(season) {
+  return { games: season?.games || 0, rows: rankRows(Object.values(season?.players || {}).map(r => ({ ...r }))) };
 }
 
 /* ---------- what each player gets to see ---------- */
@@ -221,7 +266,7 @@ export function viewFor(st, pid, now = Date.now()) {
     players: st.players.map(p => ({ id: p.id, name: p.name, online: p.online, score: p.score, answered: !!st.answers[p.id], ok: st.phase === 'sort' && voted(st, p) })),
     votesIn: st.phase === 'sort' ? online(st).reduce((n, p) => n + needed(st, p).filter(a => (st.votes[a] || {})[p.id]).length, 0) : 0,
     votesNeeded: st.phase === 'sort' ? online(st).reduce((n, p) => n + needed(st, p).length, 0) : 0,
-    myAnswer: st.answers[pid] || '', groups, final: st.final, gamesPlayed: st.gamesPlayed,
+    myAnswer: st.answers[pid] || '', groups, final: st.final, gamesPlayed: st.gamesPlayed, board: leaderboard(st),
     noAnswer: sorting ? st.players.filter(p => !st.answers[p.id]).map(p => p.name) : [],
   };
 }

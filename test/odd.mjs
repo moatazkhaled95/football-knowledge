@@ -132,4 +132,34 @@ const voteAll = (st, ps, now, v = 'yes') => { for (const p of ps) for (const pid
   const lv = d => QUESTIONS.filter(x => x.d === d).length;
   if (lv('easy') < 15 || lv('medium') < 20 || lv('hard') < 12) throw new Error('not enough questions per level');
 }
+{ // room leaderboard and season table: ranked by total points, wins break ties, kept across Play again
+  const { st, ps } = room(3, { rounds: 1 });
+  const play = answers => {
+    O.start(st, ps[0], 0);
+    ps.forEach((p, i) => O.submit(st, p, answers[i], 0)); // all answered -> sort
+    voteAll(st, ps, 1); if (st.phase === 'sort') O.force(st, ps[0], 1);
+    O.next(st, ps[0], 2);
+    if (st.phase !== 'over') throw new Error('one round -> over');
+    O.again(st, ps[0]);
+  };
+  play(['Messi', 'Pele', 'Pele']); // Host 1 point
+  let b = O.leaderboard(st);
+  eq(b.map(r => [r.name, r.points, r.wins, r.rank]), [['Host', 1, 1, 1], ['P1', 0, 0, 2], ['P2', 0, 0, 2]], 'after game 1');
+  if (!st.seasonPending) throw new Error('season is waiting to be added');
+  play(['Xavi', 'Xavi', 'Kaka']); // P2 1 point
+  b = O.leaderboard(st);
+  eq(b.map(r => [r.name, r.points, r.wins, r.rank]), [['Host', 1, 1, 1], ['P2', 1, 1, 1], ['P1', 0, 0, 3]], 'tie on points and wins shares the rank');
+  eq(O.viewFor(st, ps[0].id).board.length, 3, 'the board is in the view');
+  const fin = [{ name: 'Host', score: 2, place: 1 }, { name: 'Ana', score: 1, place: 2 }];
+  let season = O.addToSeason(null, fin);
+  season = O.addToSeason(season, [{ name: 'host', score: 0, place: 2 }, { name: 'Ana', score: 5, place: 1 }, { name: 'Zed', score: 0, place: 3 }]);
+  let t = O.seasonTable(season);
+  eq([t.games, t.rows.map(r => [r.name, r.points, r.wins, r.games, r.rank])], [2, [['Ana', 6, 1, 2, 1], ['host', 2, 1, 2, 2], ['Zed', 0, 0, 1, 3]]], 'season table');
+  // a tie on points is broken by wins
+  t = O.seasonTable(O.addToSeason(O.addToSeason(null, [{ name: 'A', score: 3, place: 1 }, { name: 'B', score: 1, place: 2 }]), [{ name: 'A', score: 0, place: 2 }, { name: 'B', score: 2, place: 1 }]));
+  eq(t.rows.map(r => [r.name, r.points, r.wins, r.rank]), [['A', 3, 1, 1], ['B', 3, 1, 1]], 'equal points and wins tie');
+  season = O.renameInSeason(season, 'Zed', 'Ana');
+  t = O.seasonTable(season); eq(t.rows.map(r => [r.name, r.points, r.games]), [['Ana', 6, 3], ['host', 2, 2]], 'rename merges into an existing name');
+  season = O.renameInSeason(season, 'Host', 'Hosty'); eq(O.seasonTable(season).rows.map(r => r.name), ['Ana', 'Hosty'], 'rename');
+}
 console.log('odd one out OK');

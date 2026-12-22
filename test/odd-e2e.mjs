@@ -106,6 +106,18 @@ try {
   const final = await anna.$$eval('#finalList li', l => l.map(e => e.textContent.replace(/\s+/g, ' ').trim()));
   if (final.length !== 3 || !final[0].includes('Ben') || !final[0].includes('9 pts')) throw new Error('final ' + final.join(' | '));
   step('full time: ' + final.join(' | '));
+  const board = await anna.$$eval('#boardList li', l => l.map(e => e.textContent.replace(/\s+/g, ' ').trim()));
+  if (board.length !== 3 || !board[0].includes('Ben') || !board[0].includes('9 pts') || !board[0].includes('1W')) throw new Error('leaderboard ' + board.join(' | '));
+  const win = await anna.$eval('#winnerLine', e => e.textContent);
+  if (win !== 'Ben wins!') throw new Error('winner line: ' + win);
+  if (!(await host.$('.confetti'))) throw new Error('no confetti for the winner');
+  await anna.click('.over-actions [data-open-season]');
+  const seasonRows = await anna.$$eval('#seasonList li', l => l.map(e => e.textContent.replace(/\s+/g, ' ').trim()));
+  if (seasonRows.length !== 3 || !seasonRows[0].includes('Ben') || !seasonRows[0].includes('9 pts')) throw new Error('season ' + seasonRows.join(' | '));
+  if (!(await anna.$eval('#seasonReset', e => e.hidden))) throw new Error('only the room creator can clear the season table');
+  await anna.screenshot({ path: 'shot-odd-over.png' });
+  await anna.click('#season button[value=close]');
+  step('leaderboard, winner line, confetti and season table: ' + board.join(' | '));
   await host.click('#againBtn'); for (const p of all) await phaseIs(p, 'lobby');
   step('play again goes back to the room');
   if (errors.length) throw new Error('page errors:\n' + errors.join('\n'));

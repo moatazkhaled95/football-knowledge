@@ -10,7 +10,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bowlby+One&family=Poppins:wght@500;600;700;800&display=swap">
-<link rel="stylesheet" href="odd.css?v=9">
+<link rel="stylesheet" href="odd.css?v=10">
 <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
 </head>
 <body>
@@ -21,7 +21,7 @@
   <section class="hero">
     <div class="logo" aria-label="Odd One Out"><span>ODD</span><span>ONE</span><span>OUT</span></div>
     <p class="lede">One football question. Everyone answers. Same answer as a friend? It <b>cancels</b>. Be different and you <b>score</b>.</p>
-    <p class="hero-links"><button class="link" type="button" data-open-rules>How to play</button> · <a class="link" href="../">Football Knowledge, the card game</a></p>
+    <p class="hero-links"><button class="link" type="button" data-open-rules>How to play</button> · <button class="link" type="button" data-open-season>🏆 Season table</button> · <a class="link" href="../">Football Knowledge, the card game</a> · <button class="mute" type="button" data-mute></button></p>
   </section>
   <section class="home-forms">
     <form class="panel" id="createForm" autocomplete="off">
@@ -55,13 +55,18 @@
     <div class="lobby-actions" id="lobbyActions"></div>
     <p class="hint" id="lobbyHint"></p>
   </section>
+  <section class="panel" id="lobbyBoard" hidden>
+    <h2>Leaderboard</h2>
+    <ol class="final" id="lobbyBoardList"></ol>
+    <p class="hint"><button class="link" type="button" data-open-season>🏆 Season table</button> · <button class="mute" type="button" data-mute></button></p>
+  </section>
 </main>
 
 <!-- ============ GAME ============ -->
 <main id="game" class="screen" hidden>
   <div class="topbar">
     <ol class="strip" id="scores" aria-label="Players and scores"></ol>
-    <div class="topbtns"><button class="pausebtn" type="button" id="pauseBtn">❚❚ Pause</button><button class="pausebtn" type="button" id="leaveBtn">Leave</button></div>
+    <div class="topbtns"><button class="pausebtn" type="button" data-mute></button><button class="pausebtn" type="button" id="pauseBtn">❚❚ Pause</button><button class="pausebtn" type="button" id="leaveBtn">Leave</button></div>
   </div>
 
   <section class="stage">
@@ -99,8 +104,13 @@
 <main id="over" class="screen" hidden>
   <section class="panel">
     <h2>Full time</h2>
+    <div class="trophy" aria-hidden="true">🏆</div>
+    <p class="winner" id="winnerLine"></p>
     <div class="podium" id="podium"></div>
+    <h3 class="sub">This game</h3>
     <ol class="final" id="finalList"></ol>
+    <h3 class="sub">Leaderboard <span class="muted" id="boardGames"></span></h3>
+    <ol class="final" id="boardList"></ol>
     <div class="over-actions" id="overActions"></div>
   </section>
 </main>
@@ -120,11 +130,33 @@
       <li>As soon as everyone has voted on every such answer, the points are given out. The room creator can also confirm for everyone.</li>
       <li>Anyone can <b>pause</b> the game with the Pause button next to the timer, and anyone can resume it.</li>
       <li>10 questions per game, from easy to hard: 3 easy, 5 medium and 2 hard. The most points wins.</li>
+      <li>The room keeps a <b>leaderboard</b> of everything scored in its games. The 🏆 <b>Season table</b> adds up every game night hosted on the room creator's device: ranked by total points, then wins.</li>
     </ul>
     <div class="dlg-actions"><button class="btn" value="close">Got it</button></div>
   </form>
 </dialog>
+<dialog id="season">
+  <form method="dialog">
+    <h2>🏆 Season table</h2>
+    <p class="hint" id="seasonGames"></p>
+    <ol class="final" id="seasonList"></ol>
+    <p class="hint">Saved on the room creator's device and kept across game nights. Players are matched by name, so use the same name each time. Ranked by total points, then wins.</p>
+    <div class="season-rename" id="seasonRename" hidden>
+      <span class="label">Someone changed their name?</span>
+      <div class="rename-row">
+        <select id="renameFrom" aria-label="Old name"></select>
+        <span aria-hidden="true">→</span>
+        <input id="renameTo" maxlength="16" placeholder="New name" aria-label="New name">
+        <button class="btn small" type="button" id="seasonMove">Move points</button>
+      </div>
+    </div>
+    <div class="dlg-actions">
+      <button class="btn" value="close">Close</button>
+      <button class="btn ghost" type="button" id="seasonReset" hidden>Clear table</button>
+    </div>
+  </form>
+</dialog>
 <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
-<script type="module" src="odd.js?v=12"></script>
+<script type="module" src="odd.js?v=13"></script>
 </body>
 </html>

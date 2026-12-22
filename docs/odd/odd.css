@@ -144,6 +144,21 @@ input:focus{border-color:var(--cyan);outline:none;box-shadow:0 0 0 4px rgba(0,22
 .final{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:6px}
 .final li{display:flex;justify-content:space-between;padding:10px 14px;border-radius:14px;background:var(--glass);font-weight:600}
 .final li.win{background:rgba(255,210,63,.22)}
+.trophy{text-align:center;font-size:64px;line-height:1;animation:trophy .8s cubic-bezier(.2,1.4,.4,1) both,glow 2.4s 1s ease-in-out infinite}
+.winner{margin:0;text-align:center;font-family:'Bowlby One',sans-serif;font-size:24px;color:var(--gold,#ffd23f)}
+.sub{margin:6px 0 0;font-size:13px;letter-spacing:.1em;text-transform:uppercase;color:#cbbff5}
+.final li .wins{color:#cbbff5;font-weight:500;font-size:13px}
+.final li.gone{opacity:.55}
+.place{display:inline-block;min-width:28px}
+.rename-row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.rename-row select,.rename-row input{background:var(--glass);border:1px solid var(--line);color:var(--ink);border-radius:12px;padding:9px 11px;font:inherit;min-width:0;flex:1}
+.dlg-actions{display:flex;gap:10px;flex-wrap:wrap}
+.mute{background:none;border:0;font-size:18px;padding:0 4px;cursor:pointer}
+.confetti{position:fixed;inset:0;pointer-events:none;z-index:70;overflow:hidden}
+.confetti i{position:absolute;top:-20px;border-radius:2px;animation:fall linear forwards}
+@keyframes fall{to{transform:translate(var(--dx),110vh) rotate(var(--r))}}
+@keyframes trophy{from{transform:scale(.2) rotate(-25deg);opacity:0}to{transform:none;opacity:1}}
+@keyframes glow{50%{filter:drop-shadow(0 0 18px rgba(255,210,63,.9))}}
 .over-actions{display:flex;gap:10px;flex-wrap:wrap;justify-content:center;align-items:center}
 
 /* dialogs */

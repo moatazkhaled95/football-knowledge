@@ -1,5 +1,6 @@
 // Odd One Out: UI and peer-to-peer networking. The room creator's browser holds the game (oddcore.js); the others connect over WebRTC.
-import * as O from './oddcore.js?v=32';
+import * as O from './oddcore.js?v=33';
+import * as sound from '../sound.js?v=27';
 
 const PREFIX = 'fk-odd-v1-';
 const $ = s => document.querySelector(s);
@@ -9,6 +10,7 @@ const store = {
   set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} },
   del(k) { try { localStorage.removeItem(k); } catch {} },
 };
+const SEASON_KEY = 'odd_season';
 const hostKey = c => 'odd_host_' + c, guestKey = c => 'odd_guest_' + c;
 const PEER_OPTS = { debug: 0 };
 
@@ -118,9 +120,10 @@ function applyAct(p, msg) {
 }
 function changed() { saveHost(); pushViews(); }
 function pushViews() {
-  const now = Date.now();
-  for (const { conn, pid } of conns.values()) if (pid) safeSend(conn, { t: 'state', view: O.viewFor(st, pid, now) });
-  applyView(O.viewFor(st, myPid, now));
+  if (st.seasonPending) { store.set(SEASON_KEY, O.addToSeason(store.get(SEASON_KEY), st.final)); st.seasonPending = false; saveHost(); }
+  const now = Date.now(), season = O.seasonTable(store.get(SEASON_KEY));
+  for (const { conn, pid } of conns.values()) if (pid) safeSend(conn, { t: 'state', view: { ...O.viewFor(st, pid, now), season } });
+  applyView({ ...O.viewFor(st, myPid, now), season });
 }
 
 /* ---------------- networking: guest ---------------- */
@@ -202,6 +205,7 @@ function applyView(v) {
   if (v.phase === 'lobby') renderLobby();
   else if (v.phase === 'over') renderOver();
   else renderGame();
+  if ($('#season').open) renderSeason();
 }
 function renderLobby() {
   show('lobby');
@@ -213,16 +217,70 @@ function renderLobby() {
   $('#lobbyActions').innerHTML = isHost
     ? `<button class="btn" type="button" id="startBtn" ${view.players.length < 2 ? 'disabled' : ''}>Start game</button>`
     : '';
+  $('#lobbyBoard').hidden = !view.board.length;
+  $('#lobbyBoardList').innerHTML = boardHTML(view.board);
   $('#lobbyHint').textContent = isHost ? (view.players.length < 2 ? 'Waiting for at least one more player. Send them the invite link.' : '10 questions, 30 seconds each. Start when everyone is in.') : 'Waiting for the room creator to start the game.';
 }
 function renderOver() {
   show('over');
   const isHost = view.hostId === myPid;
   const top = (view.final || []).slice(0, 3);
+  const winners = (view.final || []).filter(r => r.place === 1);
+  $('#winnerLine').textContent = winners.length ? (winners.length === 1 ? `${winners[0].name} wins!` : `${winners.map(w => w.name).join(' & ')} share the win!`) : '';
+  $('#boardList').innerHTML = boardHTML(view.board);
+  $('#boardGames').textContent = view.gamesPlayed > 1 ? `Total of ${gamesLabel(view.gamesPlayed)} in this room` : 'Total in this room';
+  if (celebrated !== view.gamesPlayed) { celebrated = view.gamesPlayed; confetti(); sound.play('fulltime'); }
   $('#podium').innerHTML = [1, 0, 2].filter(i => top[i]).map(i => `<div class="pod p${i + 1}">${av(top[i].pid, top[i].name)}<span>${esc(top[i].name)}</span><span class="pts">${top[i].score} pt${top[i].score === 1 ? '' : 's'}</span><div class="step">${i + 1}</div></div>`).join('');
   $('#finalList').innerHTML = (view.final || []).map(r => `<li class="${r.place === 1 ? 'win' : ''}"><span>${r.place === 1 ? '🥇' : r.place === 2 ? '🥈' : r.place === 3 ? '🥉' : r.place + '.'} ${esc(r.name)}${r.pid === myPid ? ' (you)' : ''}</span><b>${r.score} pt${r.score === 1 ? '' : 's'}</b></li>`).join('');
-  $('#overActions').innerHTML = (isHost ? '<button class="btn" type="button" id="againBtn">Play again</button>' : '<p class="hint">Waiting for the room creator to start another game.</p>') + '<button class="btn ghost" type="button" id="leaveBtn2">Leave</button>';
+  $('#overActions').innerHTML = (isHost ? '<button class="btn" type="button" id="againBtn">Play again</button>' : '<p class="hint">Waiting for the room creator to start another game.</p>') + '<button class="btn ghost" type="button" data-open-season>🏆 Season table</button><button class="btn ghost" type="button" id="leaveBtn2">Leave</button>';
 }
+/* ---------------- leaderboards, season table and celebration ---------------- */
+let celebrated = null;
+const gamesLabel = n => `${n} game${n === 1 ? '' : 's'}`;
+const ordinal = n => n + (n === 1 ? 'st' : n === 2 ? 'nd' : n === 3 ? 'rd' : 'th');
+const placeTag = n => `<span class="place p${n}">${n <= 3 ? ['🥇', '🥈', '🥉'][n - 1] : ordinal(n)}</span>`;
+function boardHTML(rows) {
+  return rows.map(r => `<li class="${r.rank === 1 ? 'win' : ''}${r.here ? '' : ' gone'}"><span>${placeTag(r.rank)} ${esc(r.name)}${r.pid === myPid ? ' (you)' : ''}</span><span><b>${r.points}</b> pts<span class="wins"> · ${r.wins}W</span></span></li>`).join('');
+}
+function renderSeason() {
+  const s = view ? view.season : O.seasonTable(store.get(SEASON_KEY));
+  $('#seasonGames').textContent = s?.games ? `${gamesLabel(s.games)} played` : 'No games finished yet.';
+  $('#seasonList').innerHTML = (s?.rows || []).map(r => `<li class="${r.rank === 1 ? 'win' : ''}"><span>${placeTag(r.rank)} ${esc(r.name)}</span><span><b>${r.points}</b> pts<span class="wins"> · ${r.wins}W · ${r.games}G</span></span></li>`).join('');
+  const host = role === 'host' || (!view && !!store.get(SEASON_KEY));
+  $('#seasonReset').hidden = !(host && s?.games);
+  $('#seasonRename').hidden = !(host && s?.rows?.length);
+  // only rebuilt when the names change, so a live update doesn't reset the host's choice
+  const sel = $('#renameFrom'), opts = (s?.rows || []).map(r => r.name).sort((a, b) => a.localeCompare(b)).map(n => `<option>${esc(n)}</option>`).join('');
+  if (sel.dataset.sig !== opts) { sel.innerHTML = opts; sel.dataset.sig = opts; }
+}
+function afterSeasonChange() { if (st) pushViews(); renderSeason(); $('#season').showModal(); }
+function moveSeasonPoints() {
+  const from = $('#renameFrom').value, to = $('#renameTo').value.replace(/\s+/g, ' ').trim();
+  if (!from || !to) { $('#renameTo').focus(); return; }
+  if (!confirm(`${from}’s points, wins and games move to ${to}. If ${to} is already in the table, they are added together. Move them?`)) return;
+  store.set(SEASON_KEY, O.renameInSeason(store.get(SEASON_KEY), from, to));
+  $('#renameTo').value = ''; $('#season').close(); afterSeasonChange();
+}
+function renderMute() {
+  for (const b of document.querySelectorAll('[data-mute]')) {
+    b.textContent = sound.isMuted() ? '🔇' : '🔊';
+    b.setAttribute('aria-label', sound.isMuted() ? 'Turn sound on' : 'Turn sound off');
+    b.title = b.getAttribute('aria-label');
+  }
+}
+function confetti() {
+  if (matchMedia('(prefers-reduced-motion:reduce)').matches) return;
+  const box = document.createElement('div'); box.className = 'confetti'; box.setAttribute('aria-hidden', 'true');
+  const colors = ['#ff3d9a', '#00e5ff', '#ffd23f', '#7dff6b', '#b58cff', '#ffffff'];
+  for (let i = 0; i < 160; i++) {
+    const c = document.createElement('i');
+    c.style.cssText = `left:${Math.random() * 100}%;background:${colors[i % colors.length]};animation-delay:${(Math.random() * 1.8).toFixed(2)}s;animation-duration:${(2.6 + Math.random() * 2.2).toFixed(2)}s;--dx:${Math.round(Math.random() * 160 - 80)}px;--r:${Math.round(Math.random() * 720)}deg;width:${6 + Math.random() * 6}px;height:${8 + Math.random() * 8}px`;
+    box.appendChild(c);
+  }
+  document.body.appendChild(box);
+  setTimeout(() => box.remove(), 7500);
+}
+
 function renderGame() {
   show('game');
   const v = view, key = v.phase + v.qi;
@@ -289,6 +347,13 @@ setInterval(tickTimer, 250);
 document.addEventListener('click', e => {
   const t = e.target.closest('button, [data-open-rules]'); if (!t) return;
   if (t.hasAttribute('data-open-rules')) { $('#rules').showModal(); return; }
+  if (t.hasAttribute('data-open-season')) { renderSeason(); $('#season').showModal(); return; }
+  if (t.hasAttribute('data-mute')) { sound.setMuted(!sound.isMuted()); renderMute(); sound.unlock(); sound.play('whistle'); return; }
+  if (t.id === 'seasonMove') { moveSeasonPoints(); return; }
+  if (t.id === 'seasonReset') {
+    if (confirm('Clear the season table? All points from every game night are deleted. This can’t be undone.')) { store.del(SEASON_KEY); $('#season').close(); afterSeasonChange(); }
+    return;
+  }
   if (t.id === 'copyLink') { navigator.clipboard?.writeText($('#inviteLink').value).then(() => toast('Link copied', 'good')).catch(() => { $('#inviteLink').select(); }); return; }
   if (t.id === 'startBtn') { doAct('start'); return; }
   if (t.dataset.kick) { doAct('kick', { pid: t.dataset.kick }); return; }
@@ -330,6 +395,8 @@ $('#joinForm').addEventListener('submit', e => {
   becomeGuest(c, null, name);
 });
 $('#joinCode').addEventListener('input', e => { e.target.value = e.target.value.toUpperCase(); });
+for (const type of ['pointerdown', 'keydown']) addEventListener(type, sound.unlock, { capture: true });
+renderMute();
 function boot() {
   const saved = store.get('fk_name'); if (saved) { $('#createName').value = saved; $('#joinName').value = saved; }
   const rc = (new URLSearchParams(location.search).get('room') || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 5);
