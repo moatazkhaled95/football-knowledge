@@ -10,7 +10,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bowlby+One&family=Poppins:wght@500;600;700;800&display=swap">
-<link rel="stylesheet" href="odd.css?v=10">
+<link rel="stylesheet" href="odd.css?v=11">
 <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
 </head>
 <body>
@@ -54,6 +54,14 @@
     <ul class="plist" id="lobbyList"></ul>
     <div class="lobby-actions" id="lobbyActions"></div>
     <p class="hint" id="lobbyHint"></p>
+  </section>
+  <section class="panel">
+    <h2>Your shirt</h2>
+    <div class="kit-row">
+      <div id="kitPreview"></div>
+      <div class="kit-colors" id="kitColors"></div>
+      <label class="kit-number"><span class="label">Number</span><input id="kitNumber" type="number" min="1" max="99" inputmode="numeric"></label>
+    </div>
   </section>
   <section class="panel" id="lobbyBoard" hidden>
     <h2>Leaderboard</h2>
@@ -130,6 +138,7 @@
       <li>As soon as everyone has voted on every such answer, the points are given out. The room creator can also confirm for everyone.</li>
       <li>Anyone can <b>pause</b> the game with the Pause button next to the timer, and anyone can resume it.</li>
       <li>10 questions per game, from easy to hard: 3 easy, 5 medium and 2 hard. The most points wins.</li>
+      <li>Pick your shirt colour and number in the lobby. Everyone sees you as that shirt.</li>
       <li>The room keeps a <b>leaderboard</b> of everything scored in its games. The 🏆 <b>Season table</b> adds up every game night hosted on the room creator's device: ranked by total points, then wins.</li>
     </ul>
     <div class="dlg-actions"><button class="btn" value="close">Got it</button></div>
@@ -157,6 +166,6 @@
   </form>
 </dialog>
 <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
-<script type="module" src="odd.js?v=13"></script>
+<script type="module" src="odd.js?v=15"></script>
 </body>
 </html>

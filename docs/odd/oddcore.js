@@ -1,6 +1,6 @@
 // Odd One Out: the rules. Everyone answers the same football question; answers that match cancel out, and a different answer scores a point.
 // Pure functions on a state object, run by the room creator's browser (see odd.js).
-import { lookup, norm, rid, roomCode } from '../core.js?v=27';
+import { lookup, norm, rid, roomCode, KITS } from '../core.js?v=27';
 import { QUESTIONS } from './questions.js?v=31';
 
 export class GameError extends Error {}
@@ -28,8 +28,16 @@ export function keyOf(text) {
 }
 
 /* ---------- room ---------- */
+// every player picks a shirt colour and number in the lobby, like in the card game
+const defaultKit = i => ({ c: i % KITS.length, n: [10, 7, 9, 11, 8, 4, 5, 1][i % 8] });
+export function setKit(st, p, c, n) {
+  if (st.phase !== 'lobby') fail('Shirts are fixed once the game starts.');
+  c = +c; n = Math.round(+n);
+  if (!KITS[c] || !(n >= 1 && n <= 99)) fail('Pick a colour and a number from 1 to 99.');
+  p.kit = { c, n };
+}
 export function newRoom(code, hostName, opts = {}) {
-  const host = { id: rid(8), token: rid(24), name: cleanName(hostName), online: true, score: 0 };
+  const host = { id: rid(8), token: rid(24), name: cleanName(hostName), online: true, score: 0, kit: defaultKit(0) };
   const st = {
     code, hostId: host.id, phase: 'lobby', players: [host],
     rounds: opts.rounds || ROUNDS, secs: opts.secs || SECS,
@@ -42,7 +50,7 @@ export function join(st, name) {
   if (st.players.length >= MAX_PLAYERS) fail('The room is full.');
   let nm = cleanName(name), n = 2;
   while (st.players.some(p => p.name.toLowerCase() === nm.toLowerCase())) nm = cleanName(name).slice(0, 13) + ' ' + n++;
-  const p = { id: rid(8), token: rid(24), name: nm, online: true, score: 0 };
+  const p = { id: rid(8), token: rid(24), name: nm, online: true, score: 0, kit: defaultKit(st.players.length) };
   st.players.push(p);
   return p;
 }
@@ -263,7 +271,7 @@ export function viewFor(st, pid, now = Date.now()) {
     code: st.code, phase: st.phase, hostId: st.hostId, you: pid, rounds: st.order.length || st.rounds, qi: st.qi, q: st.q, level: st.level, secs: st.secs,
     paused: st.paused ? { by: st.paused.by } : null,
     remainingMs: st.paused ? st.paused.ms : st.deadline ? Math.max(0, st.deadline - now) : 0, totalMs: st.phase === 'scored' ? SCORED_MS : st.secs * 1000,
-    players: st.players.map(p => ({ id: p.id, name: p.name, online: p.online, score: p.score, answered: !!st.answers[p.id], ok: st.phase === 'sort' && voted(st, p) })),
+    players: st.players.map(p => ({ id: p.id, name: p.name, kit: p.kit || defaultKit(0), online: p.online, score: p.score, answered: !!st.answers[p.id], ok: st.phase === 'sort' && voted(st, p) })),
     votesIn: st.phase === 'sort' ? online(st).reduce((n, p) => n + needed(st, p).filter(a => (st.votes[a] || {})[p.id]).length, 0) : 0,
     votesNeeded: st.phase === 'sort' ? online(st).reduce((n, p) => n + needed(st, p).length, 0) : 0,
     myAnswer: st.answers[pid] || '', groups, final: st.final, gamesPlayed: st.gamesPlayed, board: leaderboard(st),

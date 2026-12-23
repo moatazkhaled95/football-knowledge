@@ -162,4 +162,12 @@ const voteAll = (st, ps, now, v = 'yes') => { for (const p of ps) for (const pid
   t = O.seasonTable(season); eq(t.rows.map(r => [r.name, r.points, r.games]), [['Ana', 6, 3], ['host', 2, 2]], 'rename merges into an existing name');
   season = O.renameInSeason(season, 'Host', 'Hosty'); eq(O.seasonTable(season).rows.map(r => r.name), ['Ana', 'Hosty'], 'rename');
 }
+{ // shirts: default colour and number, changed in the lobby only
+  const { st, ps } = room(3);
+  eq(ps.map(p => p.kit.c), [0, 1, 2], 'default colours differ');
+  O.setKit(st, ps[1], 5, 99); eq(ps[1].kit, { c: 5, n: 99 }, 'picked shirt');
+  eq(O.viewFor(st, ps[0].id).players[1].kit, { c: 5, n: 99 }, 'everyone sees it');
+  expectFail(() => O.setKit(st, ps[1], 99, 7)); expectFail(() => O.setKit(st, ps[1], 1, 100)); expectFail(() => O.setKit(st, ps[1], 1, 0));
+  O.start(st, ps[0], 0); expectFail(() => O.setKit(st, ps[1], 2, 8)); // fixed once the game starts
+}
 console.log('odd one out OK');

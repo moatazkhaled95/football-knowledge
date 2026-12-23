@@ -1,5 +1,6 @@
 // Odd One Out: UI and peer-to-peer networking. The room creator's browser holds the game (oddcore.js); the others connect over WebRTC.
-import * as O from './oddcore.js?v=33';
+import * as O from './oddcore.js?v=34';
+import { KITS } from '../core.js?v=27';
 import * as sound from '../sound.js?v=27';
 
 const PREFIX = 'fk-odd-v1-';
@@ -101,6 +102,7 @@ function applyAct(p, msg) {
     case 'force': O.force(st, p, now); break;
     case 'next': O.next(st, p, now); break;
     case 'again': O.again(st, p); break;
+    case 'kit': O.setKit(st, p, msg.c, msg.n); break;
     case 'leave':
       O.leave(st, p, now);
       for (const [id, v] of conns) if (v.pid === p.id) conns.delete(id);
@@ -197,9 +199,13 @@ function act(a, args = {}) {
 async function doAct(a, args) { const r = await act(a, args); if (r.error) toast(r.error, 'bad'); return r; }
 
 /* ---------------- rendering ---------------- */
-const COLORS = ['#ff3d9a', '#00e5ff', '#ffd23f', '#7dff6b', '#ff7a3d', '#b58cff', '#5bd1ff', '#ff8fd0', '#9cf0c3', '#ffb86b', '#ff6b6b', '#6bffea'];
-const colorOf = pid => COLORS[Math.max(0, view.players.findIndex(p => p.id === pid)) % COLORS.length];
-const av = (pid, name, cls = '') => `<span class="av ${cls}" style="--c:${colorOf(pid)}" aria-hidden="true">${esc([...String(name).trim()][0] || '?').toUpperCase()}</span>`;
+// a player is shown as the shirt they picked in the lobby: their colour and number
+function jersey(kit) {
+  const c = KITS[kit?.c] || KITS[0], n = Number(kit?.n) || 10;
+  const ink = ['#f4c430', '#f5f5f0'].includes(c) ? '#13261c' : '#fff';
+  return `<svg class="jersey" viewBox="0 0 40 36" aria-hidden="true"><path d="M13 2 L4 7 L1 16 L8 18 L9 14 L9 34 L31 34 L31 14 L32 18 L39 16 L36 7 L27 2 C25 7 15 7 13 2 Z" fill="${c}" stroke="#fff" stroke-width="1.6" stroke-linejoin="round"/><text x="20" y="26" text-anchor="middle" font-size="15" font-weight="800" fill="${ink}">${n}</text></svg>`;
+}
+const av = (pid, name, cls = '') => `<span class="av ${cls}" aria-hidden="true">${jersey((view.players.find(p => p.id === pid) || {}).kit)}</span>`;
 function applyView(v) {
   view = v; viewAt = performance.now();
   if (v.phase === 'lobby') renderLobby();
@@ -217,6 +223,10 @@ function renderLobby() {
   $('#lobbyActions').innerHTML = isHost
     ? `<button class="btn" type="button" id="startBtn" ${view.players.length < 2 ? 'disabled' : ''}>Start game</button>`
     : '';
+  const me = view.players.find(p => p.id === myPid);
+  $('#kitColors').innerHTML = KITS.map((c, i) => `<button type="button" data-kit="${i}" style="background:${c}" aria-label="Shirt colour ${i + 1}" aria-pressed="${me.kit.c === i}"></button>`).join('');
+  if (document.activeElement !== $('#kitNumber')) $('#kitNumber').value = me.kit.n;
+  $('#kitPreview').innerHTML = jersey(me.kit);
   $('#lobbyBoard').hidden = !view.board.length;
   $('#lobbyBoardList').innerHTML = boardHTML(view.board);
   $('#lobbyHint').textContent = isHost ? (view.players.length < 2 ? 'Waiting for at least one more player. Send them the invite link.' : '10 questions, 30 seconds each. Start when everyone is in.') : 'Waiting for the room creator to start the game.';
@@ -357,6 +367,7 @@ document.addEventListener('click', e => {
   if (t.id === 'copyLink') { navigator.clipboard?.writeText($('#inviteLink').value).then(() => toast('Link copied', 'good')).catch(() => { $('#inviteLink').select(); }); return; }
   if (t.id === 'startBtn') { doAct('start'); return; }
   if (t.dataset.kick) { doAct('kick', { pid: t.dataset.kick }); return; }
+  if (t.dataset.kit) { const me = view.players.find(p => p.id === myPid); me.kit = { c: +t.dataset.kit, n: me.kit.n }; doAct('kit', me.kit); return; }
   if (t.dataset.vote) { doAct('vote', { pid: t.dataset.pid, v: t.dataset.vote }); return; }
   if (t.id === 'forceBtn') { doAct('force'); return; }
   if (t.id === 'pauseBtn') { doAct('pause', { v: !view.paused }); return; }
@@ -393,6 +404,13 @@ $('#joinForm').addEventListener('submit', e => {
   if (!name) return;
   store.set('fk_name', name); $('#joinError').textContent = '';
   becomeGuest(c, null, name);
+});
+$('#kitNumber').addEventListener('change', e => {
+  const me = view.players.find(p => p.id === myPid); if (!me) return;
+  const n = Math.min(99, Math.max(1, Math.round(+e.target.value) || me.kit.n));
+  e.target.value = n;
+  me.kit = { c: me.kit.c, n }; // remembered at once, so a quick colour change after a number change keeps both
+  doAct('kit', me.kit);
 });
 $('#joinCode').addEventListener('input', e => { e.target.value = e.target.value.toUpperCase(); });
 for (const type of ['pointerdown', 'keydown']) addEventListener(type, sound.unlock, { capture: true });

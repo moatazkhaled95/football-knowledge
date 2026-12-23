@@ -38,7 +38,14 @@ try {
   }
   await until(host, () => document.querySelectorAll('#lobbyList li').length === 3);
   await until(host, () => !document.getElementById('startBtn').disabled);
-  step('Anna and Ben joined'); await host.click('#startBtn');
+  step('Anna and Ben joined');
+  await anna.click('#kitColors button[data-kit="5"]');
+  await anna.$eval('#kitNumber', e => { e.value = '23'; e.dispatchEvent(new Event('change', { bubbles: true })); });
+  await until(host, () => document.querySelectorAll('#lobbyList .jersey text')[1]?.textContent === '23');
+  const kitFill = await host.$$eval('#lobbyList .jersey path', l => l.map(e => e.getAttribute('fill')));
+  if (kitFill[1] !== '#7b3fb5') throw new Error('Anna’s shirt colour did not reach the host: ' + kitFill);
+  step('Anna picked a purple 23 and the host sees it');
+  await host.click('#startBtn');
   const all = [host, anna, ben];
   for (const p of all) await phaseIs(p, 'game');
   if (await anna.$('#startBtn')) throw new Error('guests must not see Start');
