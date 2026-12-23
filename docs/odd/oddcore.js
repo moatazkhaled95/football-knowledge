@@ -61,9 +61,9 @@ export function start(st, p, now = Date.now()) {
   if (st.phase !== 'lobby') fail('The game has already started.');
   if (st.players.length < 2) fail('You need at least 2 players.');
   for (const x of st.players) x.score = 0;
-  // a mix of levels: 3 easy, 5 medium and 2 hard in a game of 10, asked from easy to hard.
+  // a mix of levels: 2 easy, 4 medium and 4 hard in a game of 10, asked from easy to hard.
   // Questions that haven't been asked yet in this room come first; a level starts over once it runs out.
-  const easy = Math.round(st.rounds * 0.3), hard = Math.round(st.rounds * 0.2), want = { easy, medium: st.rounds - easy - hard, hard };
+  const easy = Math.round(st.rounds * 0.2), hard = Math.round(st.rounds * 0.4), want = { easy, medium: st.rounds - easy - hard, hard };
   st.order = [];
   for (const level of ['easy', 'medium', 'hard']) {
     const all = QUESTIONS.map((x, i) => [x, i]).filter(([x]) => x.d === level).map(([, i]) => i);

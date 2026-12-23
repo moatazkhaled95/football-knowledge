@@ -124,7 +124,7 @@ const voteAll = (st, ps, now, v = 'yes') => { for (const p of ps) for (const pid
   for (let g = 0; g < 6; g++) {
     O.start(st, ps[0], 0);
     const levels = st.order.map(i => QUESTIONS[i].d);
-    eq(levels, ['easy', 'easy', 'easy', 'medium', 'medium', 'medium', 'medium', 'medium', 'hard', 'hard'], 'levels of a game');
+    eq(levels, ['easy', 'easy', 'medium', 'medium', 'medium', 'medium', 'hard', 'hard', 'hard', 'hard'], 'levels of a game');
     if (O.viewFor(st, ps[0].id, 0).level !== 'easy') throw new Error('view shows the level');
     if (g < 3) for (const i of st.order) { if (seen.has(i)) throw new Error('repeated question'); seen.add(i); }
     st.phase = 'lobby';

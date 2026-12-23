@@ -1,5 +1,5 @@
 // Odd One Out: UI and peer-to-peer networking. The room creator's browser holds the game (oddcore.js); the others connect over WebRTC.
-import * as O from './oddcore.js?v=34';
+import * as O from './oddcore.js?v=35';
 import { KITS } from '../core.js?v=27';
 import * as sound from '../sound.js?v=27';
 
